@@ -1,4 +1,4 @@
-# Figure 6: signed ET differences for six selected basin pairs ----
+# Figure 7: signed ET differences for six selected basin pairs ----
 library(data.table)
 library(sf)
 library(ggplot2)
@@ -119,14 +119,13 @@ for (i in seq_len(nrow(selected_pairs))) {
       na.value = "gray85", name = "ET difference A - B (mm/year)") +
     labs(x = NULL, y = NULL,
       title = paste0(pair_info$basin_name, " (", pair_info$ma_basin, ")"),
-      subtitle = paste0("A: ", pair_info$product_a, "    B: ", pair_info$product_b),
-      caption = sprintf("Basin %.1f%% | Grid median %.1f%% | Area >20%% %.0f%% | C %.0f%%",
-        100 * pair_info$aggregated_sym_rel_diff, 100 * pair_info$median_sym_rel_diff,
-        100 * pair_info$large_difference_fraction, 100 * pair_info$compensation)) +
+      subtitle = paste0("A: ", pair_info$product_a, "    B: ", pair_info$product_b)) +
     theme_map_fig5 + theme(legend.position = "bottom",
       plot.title = element_text(size = 10, face = "bold"),
-      plot.subtitle = element_text(size = 8), plot.caption = element_text(size = 7),
-      legend.title = element_text(size = 9), legend.text = element_text(size = 8))
+      plot.subtitle = element_text(size = 8),
+      legend.title = element_text(size = 9, margin = margin(b = 10)),
+      legend.text = element_text(size = 8),
+      legend.spacing.y = unit(3, "mm"), legend.margin = margin(8, 6, 8, 6))
 }
 
 # Common legend includes classes present in any selected basin.
@@ -135,11 +134,52 @@ present <- names(et_signed_cols)[names(et_signed_cols) %in% present]
 legend <- bottom_legend(plots[[1]] + scale_fill_manual(
   values = et_signed_cols, limits = present, drop = FALSE, na.translate = FALSE,
   name = "ET difference A - B (mm/year)",
-  guide = guide_legend(nrow = 2, byrow = TRUE)))
+  guide = guide_legend(nrow = 2, byrow = TRUE, title.position = "top", title.hjust = .5)))
 body <- ggarrange(plotlist = lapply(plots, function(p) p + theme(legend.position = "none")),
                   ncol = 3, nrow = ceiling(length(plots) / 3),
                   labels = letters[seq_along(plots)], align = "hv")
-figure <- cowplot::plot_grid(body, cowplot::ggdraw(legend), ncol = 1, rel_heights = c(1, .08))
-save_manuscript_figure(figure, file.path(paths$main, "fig6_basin_examples"),
+figure <- cowplot::plot_grid(body, cowplot::ggdraw(legend), ncol = 1, rel_heights = c(1, .15))
+save_manuscript_figure(figure, file.path(paths$main, "fig7_basin_examples"),
                        c(figure_widths, 26))
-fwrite(selected_pairs, file.path(paths$data, "fig6_selected_basin_pairs.csv"))
+fwrite(selected_pairs, file.path(paths$data, "fig7_selected_basin_pairs.csv"))
+
+# Statistics document ----
+# Export the values formerly printed below the maps, in the same panel order.
+statistics <- selected_pairs[, .(
+  panel = letters[panel_order], basin = basin_name, basin_id = ma_basin,
+  product_a, product_b,
+  basin_difference_percent = 100 * aggregated_sym_rel_diff,
+  median_grid_cell_difference_percent = 100 * median_sym_rel_diff,
+  area_above_20_percent = 100 * large_difference_fraction,
+  spatial_compensation_percent = 100 * compensation
+)]
+fwrite(statistics, file.path(paths$data, "fig7_basin_example_statistics.csv"))
+table_display <- statistics[, .(
+  Basin = paste0(panel, "  ", basin, " (", basin_id, ")"),
+  `Product A` = product_a, `Product B` = product_b,
+  `Basin difference (%)` = sprintf("%.1f", basin_difference_percent),
+  `Median grid-cell difference (%)` = sprintf("%.1f", median_grid_cell_difference_percent),
+  `Area with difference >20% (%)` = sprintf("%.0f", area_above_20_percent),
+  `Spatial compensation (%)` = sprintf("%.0f", spatial_compensation_percent)
+)]
+# A standalone HTML document keeps the server export editable without new packages.
+html_cells <- as.matrix(table_display)
+html_cells <- gsub("&", "&amp;", html_cells, fixed = TRUE)
+html_cells <- gsub("<", "&lt;", html_cells, fixed = TRUE)
+html_cells <- gsub(">", "&gt;", html_cells, fixed = TRUE)
+html_headers <- gsub(">", "&gt;", names(table_display), fixed = TRUE)
+html_rows <- apply(html_cells, 1, function(x) paste0("<tr><td>", paste(x, collapse = "</td><td>"), "</td></tr>"))
+writeLines(c(
+  '<!doctype html><html lang="en"><head><meta charset="utf-8">',
+  '<title>Figure 7 basin pair statistics</title>',
+  '<style>body{font-family:Arial,sans-serif;margin:32px;color:#222;line-height:1.4}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #d9d9d9;padding:10px}th{background:#eee;text-align:left}td:nth-child(n+4){text-align:right}.notes{font-size:13px;max-width:1000px}</style></head><body>',
+  '<h1>Figure 7 basin pair statistics</h1>',
+  '<p>Both products in each pair are within 10% of the basin water-balance ET estimate.</p>',
+  paste0('<table><thead><tr><th>', paste(html_headers, collapse = '</th><th>'), '</th></tr></thead><tbody>'),
+  html_rows, '</tbody></table><div class="notes">',
+  '<p><b>Basin difference:</b> absolute difference between area-weighted product means, divided by their mean.</p>',
+  '<p><b>Median grid-cell difference:</b> area-weighted median of the grid-cell symmetric relative differences.</p>',
+  '<p><b>Area with difference &gt;20%:</b> fraction of valid basin area exceeding a 20% symmetric relative difference.</p>',
+  '<p><b>Spatial compensation:</b> percentage of gross absolute ET difference cancelled when aggregated across the basin; this is not an area fraction.</p>',
+  '</div></body></html>'
+), file.path(paths$data, "fig7_basin_example_statistics.html"))

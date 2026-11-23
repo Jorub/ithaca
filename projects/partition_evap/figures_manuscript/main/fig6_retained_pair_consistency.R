@@ -1,4 +1,4 @@
-# Figure 5 SI 02: retained-pair consistency overview ----
+# Figure 6: retained-pair consistency overview ----
 library(data.table)
 library(sf)
 library(ggplot2)
@@ -21,7 +21,7 @@ consistency_cols <- setNames(
 )
 stopifnot(joint_area_limit %in% area_limits)
 paths <- manuscript_paths()
-output_folder <- paths$si
+output_folder <- paths$main
 # Only absorb machine-scale arithmetic error at strict/inclusive boundaries.
 gap_tolerance_pp <- 100 * .Machine$double.eps
 area_tolerance <- 10 * .Machine$double.eps
@@ -253,8 +253,8 @@ settings <- list(wb_tolerance = wb_tolerance, gap_threshold_pp = gap_threshold_p
                  denominator = "retained pairs with both differences and valid area fraction")
 attr(basin_summary, "criteria") <- settings
 attr(retained_pairs, "criteria") <- settings
-saveRDS(basin_summary, file.path(paths$data, "fig5_retained_pair_consistency_summary.rds"))
-saveRDS(retained_pairs, file.path(paths$data, "fig5_retained_pair_consistency_pairs.rds"))
-fwrite(basin_summary, file.path(paths$data, "fig5_retained_pair_consistency_summary.csv"))
+saveRDS(basin_summary, file.path(paths$data, "fig6_retained_pair_consistency_summary.rds"))
+saveRDS(retained_pairs, file.path(paths$data, "fig6_retained_pair_consistency_pairs.rds"))
+fwrite(basin_summary, file.path(paths$data, "fig6_retained_pair_consistency_summary.csv"))
 save_manuscript_figure(fig_overview,
-  file.path(paths$si, "fig5_SI_02_retained_pair_consistency"), c(figure_widths, 28))
+  file.path(paths$main, "fig6_retained_pair_consistency"), c(figure_widths, 28))

@@ -14,12 +14,11 @@ PDF and PNG outputs go to `PATH_SAVE_PARTITION_EVAP_FIGURES/manuscript/si/`.
 | `fig3_SI_03_scale_transfer_heatmaps.R` | Four 8-degree quantitative scale-transfer heatmaps |
 | `fig4_SI_01_median_water_balance_error.R` | Median-error tolerance map |
 | `fig5_SI_01_filtering_change.R` | Two maps: change in local and aggregated differences, one-retained-product basins gray |
-| `fig5_SI_02_retained_pair_consistency.R` | Joint-consistency map and four-class stacked bars |
 | `fig5_SI_03_excluded_products.R` | Diverging 100% bars for excluded products only |
 | `fig5_SI_04_compensating_pairs.R` | Proportion of retained pairs with gap >=10 pp and compensation >50% |
-| `fig6_SI_01_basin_pair_heatmaps.R` | `fig6_SI_01_basin_<ID>_pair_heatmaps`: complete 2x2 per-basin series |
-| `fig6_SI_02_basin_example_products.R` | Six columns (selected basins), three rows: relative difference, mean ET of product A and mean ET of product B |
-| `fig6_online_selected_pair_maps.R` | Optional per-pair map series under `manuscript/online/`; excluded from normal SI runner |
+| `fig7_SI_01_basin_pair_heatmaps.R` | `fig7_SI_01_basin_<ID>_pair_heatmaps`: complete 2x2 per-basin series |
+| `fig7_SI_02_basin_example_products.R` | Six columns (selected basins), three rows: relative difference, mean ET of product A and mean ET of product B |
+| `fig7_online_selected_pair_maps.R` | Optional per-pair map series under `manuscript/online/`; excluded from normal SI runner |
 
 The continuous agreement script builds five related panels in one pass.
 The complete heatmaps preserve the current ensemble composition; ETmonitor
@@ -36,3 +35,5 @@ Exact counts, area fractions and pair membership are exported to `manuscript/dat
 Additional regression tables are not implemented because their model and
 subgroup definitions remain undecided. Older unallocated figures are retained
 in their existing locations and are not automatically added to this series.
+
+The retained-pair consistency overview is now main Figure 6.

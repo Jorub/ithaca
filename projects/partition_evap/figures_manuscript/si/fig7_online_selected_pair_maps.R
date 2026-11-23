@@ -1,4 +1,4 @@
-# Figure 6 online series: individual exception-pair maps ----
+# Figure 7 online series: individual exception-pair maps ----
 library(data.table)
 library(sf)
 library(ggplot2)
@@ -140,7 +140,7 @@ if (!nrow(selected_pairs)) {
       plots[[metric]] <- plot
     }
     figure <- ggarrange(plots$signed, plots$relative, ncol = 2, align = "hv")
-    stem <- paste0("fig6_online_basin_", pair_info$ma_basin, "_", pair_info$product_a,
+    stem <- paste0("fig7_online_basin_", pair_info$ma_basin, "_", pair_info$product_a,
                     "_vs_", pair_info$product_b, "_differences")
     stem <- gsub("[^A-Za-z0-9_-]", "_", stem)
     save_manuscript_figure(figure, file.path(paths$online, stem), c(figure_widths, 18))

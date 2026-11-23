@@ -1,4 +1,4 @@
-# Figure 6 SI 02: relative differences and mean ET for the selected basin pairs ----
+# Figure 7 SI 02: relative differences and mean ET for the selected basin pairs ----
 library(data.table)
 library(sf)
 library(ggplot2)
@@ -147,4 +147,4 @@ body <- ggarrange(plotlist = plots, ncol = nrow(selected_pairs), nrow = 3,
                              rep("", 2L * nrow(selected_pairs))), align = "hv")
 figure <- cowplot::plot_grid(body, cowplot::ggdraw(legends$relative),
   cowplot::ggdraw(legends$product_a), ncol = 1, rel_heights = c(1, .05, .05))
-save_manuscript_figure(figure, file.path(paths$si, "fig6_SI_02_basin_example_products"), c(48, 30))
+save_manuscript_figure(figure, file.path(paths$si, "fig7_SI_02_basin_example_products"), c(48, 30))

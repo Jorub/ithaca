@@ -1,4 +1,4 @@
-# Figure 6 SI 01: complete basin pairwise heatmap series ----
+# Figure 7 SI 01: complete basin pairwise heatmap series ----
 library(data.table)
 library(sf)
 library(ggplot2)
@@ -186,7 +186,7 @@ for (basin_id in case_basin_ids) {
   )
 
   # Save the complete SI series; main examples are selected separately.
-  basename_out <- paste0("fig6_SI_01_basin_", basin_id, "_pair_heatmaps")
+  basename_out <- paste0("fig7_SI_01_basin_", basin_id, "_pair_heatmaps")
   ggsave(file.path(output_folder, paste0(basename_out, ".pdf")), fig_pairs,
           width = figure_widths, height = 39, units = "cm",
           device = cairo_pdf, bg = "white")

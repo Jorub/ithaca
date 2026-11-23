@@ -19,7 +19,7 @@ root. No preparation or production analysis is started automatically.
 
 Exports are isolated under `PATH_SAVE_PARTITION_EVAP_FIGURES/manuscript/`:
 
-- `main/`: six main-figure slots; Figure 6 exports one six-basin board of
+- `main/`: seven main-figure slots; Figure 7 exports one six-basin board of
   signed ET differences. Relative differences and both product maps are SI.
 - `si/`: contextual maps, scale series, basin overviews and full pair heatmaps.
 - `data/`: supporting CSV/RDS summaries and the selected pair list.
@@ -49,7 +49,7 @@ Keep the existing preparation sequence and corrected caches:
    `11g_basin_product_pair_comparison.R`: `basin_product_pair_summary.rds`
    (including area with symmetric relative difference >20%) and
    `basin_pair_product_status.rds`.
-5. Main Figure 6 also reads the corrected global pairwise grid **once** and
+5. Main Figure 7 also reads the corrected global pairwise grid **once** and
    selects only the six requested basin/pair combinations. It does not need
    11i. The optional online series reads the 11i selection first.
 6. SI filtering changes use the two compact 11g summaries only. They do not
@@ -92,7 +92,7 @@ paths, packages and themes; their configuration/install behaviour is inherited.
   A basin with no excluded products has no artificial full-height bar.
 - Exception overview uses positive local-minus-basin gap >=10 pp and C>50%.
   It is not the complement of the consistency definition.
-- Main Figure 6 selection is editable in [basin_examples.csv](basin_examples.csv).
+- Main Figure 7 selection is editable in [basin_examples.csv](basin_examples.csv).
   ETmonitor is excluded from these examples and optional pair-map exports;
   JRA55 occurs only in Danube. This does not silently remove ETmonitor from
   the ensemble analyses or complete heatmaps. Signed maps preserve the
@@ -100,14 +100,14 @@ paths, packages and themes; their configuration/install behaviour is inherited.
 
 ## Main versus SI
 
-Overview maps/bars of consistency, compensation frequency and filtering
-changes are in SI. Main Figure 5 contains the product-retention map, signed
+Main Figure 6 shows basin-grid consistency among retained pairs.
+Compensation-frequency and filtering-change overviews remain in SI. Main Figure 5 contains the product-retention map, signed
 water-balance-error heatmap with dark-gray retention outlines, and excluded-
 product direction bars. The standalone excluded-product SI export is also retained. Main Figure 4 contains scatterplots; its median-error map
 is in SI. Centering remains SI. Detailed pair heatmaps remain SI/online.
 
 Six selected basin examples (California, Danube, Yellow, Parana, Niger and
-Swan) show signed differences in one main figure. Figure 6 SI 02 places the
+Swan) show signed differences in one main figure. Figure 7 SI 02 places the
 six basins in columns, with relative differences and mean ET for products A
 and B in three rows. They illustrate
 exceptions rather than representing all retained pairs. Terrain, climate,
@@ -134,3 +134,7 @@ Final caption wording and explanations of the spatial patterns remain open.
 AI assistance: OpenAI Codex adapted the existing human and AI-assisted plotting
 code, assembled the new entrypoints and wrote validation/documentation.
 The original source authorship is unchanged. No production data were run locally.
+
+Figure 7 keeps the selected-basin maps free of numerical captions.
+Its four summary statistics are exported to CSV and a standalone HTML table
+document in `manuscript/data/`.

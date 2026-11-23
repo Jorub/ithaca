@@ -78,7 +78,8 @@ fig_retention_heatmap <- ggplot(products) +
     guide = guide_legend(override.aes = list(fill = NA, linewidth = .65))) +
   labs(x = NULL, y = "Products", title = "b") + theme_fig5 +
   theme(panel.grid = element_blank(), strip.text.y = element_text(angle = 0),
-    axis.text.x = element_blank(), axis.ticks.x = element_blank(),
+    axis.text.x = element_text(size = 7, angle = 60, hjust = 1),
+    axis.ticks.x = element_blank(),
     legend.position = "bottom", legend.box = "vertical",
     legend.margin = margin(8, 6, 8, 6), plot.title = element_text(face = "bold"))
 
@@ -97,12 +98,14 @@ fig_excluded <- ggplot(bars[is.finite(share)], aes(basin_plot, share, fill = dir
   geom_text(data = summary[N_excluded == 0], aes(basin_plot, 0, label = "0"),
     inherit.aes = FALSE, colour = "gray45", size = 2.5) +
   scale_fill_manual(values = c("Below -10%" = fig5_col_low, "Above +10%" = fig5_col_high),
+    labels = c("Below -10%" = "Underestimates water-balance ET\nby >10%",
+               "Above +10%" = "Overestimates water-balance ET\nby >10%"),
     drop = FALSE, name = NULL) +
   scale_x_discrete(labels = basin_labels, drop = FALSE) +
   scale_y_continuous(limits = c(-1, 1), breaks = seq(-1, 1, .5),
     labels = function(x) scales::percent(abs(x), accuracy = 1)) +
   labs(x = "Basin", y = "Share of excluded\nproducts",
-    title = "c  Direction of deviations among excluded products") +
+    title = "c") +
   theme_fig5 + theme(legend.position = "bottom", panel.grid.major.x = element_blank(),
     axis.text.x = element_text(angle = 60, hjust = 1, size = 7),
     plot.title = element_text(face = "bold", size = 10))
