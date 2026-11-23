@@ -86,7 +86,7 @@ ggplot(data) +
   scale_fill_manual(values = fill_topology_rank,
                     name = "Rank\nStrongest \u2192 Weakest") +
   labs(x = NULL, y = NULL, fill = "Rank", title = "Spatial topology use-case",
-       subtitle = "GLEAM trend opposer ranks across IPCC reference regions across IPCC reference regions") + 
+       subtitle = "GLEAM trend opposer ranks across IPCC reference regions") + 
   theme_void() + 
   theme(plot.title = element_text(size = 16, face = "bold"),
         legend.position = "right",

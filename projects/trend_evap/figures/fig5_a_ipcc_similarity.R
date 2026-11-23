@@ -15,9 +15,9 @@ color_key <- data.table(
     2, 2, 2, 2,
     3,
     4,
-    5, 5,
+    5, 5, 5,
     6, 6,
-    7, 7, 7
+    7, 7
   ),
   color = c(
     # Group 1 — pale lemon
@@ -38,6 +38,7 @@ color_key <- data.table(
              # Group 5 — cool light green
              "#CBE4CD",
              "#327A55",
+             "darkgreen",
              
              # Group 6 — cool grey-green
              "#D4CCAD",
@@ -45,17 +46,16 @@ color_key <- data.table(
              
              # Group 7 — light terracotta
              "#EFC9B8",
-             "#9D4638",
-             "#7D3B43"
+             "#9D4638"
   ),  
   level = c(
     0.2,
     0.2, 0.6, 0.6, 0.6,
     0.2,
     0.2,
+    0.2, 0.6, 0.6,
     0.2, 0.6,
-    0.2, 0.6,
-    0.2, 0.6, 0.6
+    0.2, 0.6
   ),
   
   subgroup = c(
@@ -63,9 +63,9 @@ color_key <- data.table(
     "2a", "2a1", "2a2", "2b1",
     "3",
     "4",
-    "5a", "5c",
+    "5a", "5c1", "5c2",
     "6a", "6c",
-    "7a", "7a1", "7c1"
+    "7a", "7c"
   )
 )
 # Horizontal positions in the colour key ----------------------------------
@@ -76,8 +76,9 @@ color_key[subgroup == "2a1", x_plot := 1.70]
 color_key[subgroup == "2a2", x_plot := 2.00]
 color_key[subgroup == "2b1", x_plot := 2.30]
 
-color_key[subgroup == "7a1", x_plot := 6.80]
-color_key[subgroup == "7c1", x_plot := 7.20]
+color_key[subgroup == "5c1", x_plot := 4.80]
+color_key[subgroup == "5c2", x_plot := 5.20]
+
 
 # IPCC regions belonging to each subgroup ---------------------------------
 
@@ -87,9 +88,9 @@ region_subgroups <- data.table(
     "2a", "2a1", "2a2", "2b1",
     "3",
     "4", 
-    "5a", "5c",
+    "5a", "5c1","5c2",
     "6a", "6c",
-    "7a", "7a1", "7c1"
+    "7a", "7c"
   ),
   
   regions = c(
@@ -106,13 +107,13 @@ region_subgroups <- data.table(
     
     "NES,ENA,MDG,NZ",
     "GIC,SWS",
+    "WCA,RFE",
     
     "NCA,NEAF",
     "ESAF,WSAF",
     
-    "NWN,WSB,NEU,SSA,NWS",
-    "NEN,NSA,WCA",
-    "RAR,RFE"
+    "NWN,NEU,SSA,NWS,RAR",
+    "NEN,NSA,WSB"
   )
 )
 
