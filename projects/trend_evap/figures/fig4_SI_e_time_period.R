@@ -7,8 +7,8 @@ diff_period_a_topology <- readRDS(paste0(PATH_SAVE_EVAP_TREND, "rank_diff_global
 diff_period_b_topology <- readRDS(paste0(PATH_SAVE_EVAP_TREND, "rank_diff_global_topology_period_b.rds"))
 
 
-diff_period_a_topology[, time_period := "2000-2014"]
-diff_period_b_topology[, time_period := "2005-2019"]
+diff_period_a_topology[, time_period := "2005-2019"]
+diff_period_b_topology[, time_period := "2000-2014"]
 
 diff_period <- rbind(diff_period_b_topology, diff_period_a_topology)
 
@@ -29,7 +29,7 @@ topology_melt[, plot_name := factor(plot_name, levels = c("Trend\nopposer",
                                                           "Signal \ndampener"
 ))]
 
-topology_melt[, rank_difference_fac := cut(value, breaks = c(-9.5,-7.5,-6,-4,-1.1,1.1,4,6,8),
+topology_melt[, rank_difference_fac := cut(value, breaks = c(-9.5,-7.5,-6,-4,-1.1,1.1,3.9,5.9,8),
                                            labels = c("[-9,-8]","[-7,-6]", "[-5,-4]","[-3,-2]",
                                                       "[-1,1]", "[2,3]", "[4,5]", "[6,7]"))]
 
@@ -39,6 +39,7 @@ fill_topology_rank <- c("[-9,-8]" = "#35103F",
                         "[-1,1]" ="gray90", "[2,3]" = "#E6F000", 
                         "[4,5]" = "#C7E020FF", "[6,7]"= "#7AD151FF")
 
+topology_melt[, time_period := factor(time_period, levels = c("2005-2019","2000-2014"))]
 ggplot(topology_melt)+
   geom_raster(aes(x = plot_name, fill = as.factor(rank_difference_fac), y = time_period))+
   labs(x = "Topology", 

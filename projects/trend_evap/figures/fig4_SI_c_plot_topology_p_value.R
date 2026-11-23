@@ -39,7 +39,7 @@ topology_melt[p_value == "p <= 0.05", rank_0_05 := value]
 topology_melt[, rank_0_05 := min(rank_0_05, na.rm = T), .(dataset, variable)]
 topology_melt[, rank_difference := value - rank_0_05]
 
-topology_melt[, rank_difference_fac := cut(rank_difference, breaks = c(-8,-6,-4,-1.1,1.1,4,6,8),
+topology_melt[, rank_difference_fac := cut(rank_difference, breaks = c(-8,-6,-4,-1.1,1.1,3.9,5.9,8),
                                            labels = c("[-7,-6]", "[-5,-4]","[-3,-2]",
                                                       "[-1,1]", "[2,3]", "[4,5]", "[6,7]"))]
 
@@ -61,8 +61,10 @@ ggplot(topology_melt[p_value %in% c("\u2264 0.01", "\u2264 0.1", "\u2264 0.2")])
   geom_hline(yintercept = 0, color = "black", lwd = 1)+
   theme_bw()+
   theme(
-    strip.text.y = element_text(angle = 0)
+    strip.text.y = element_text(angle = 0),
+    axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1)
   )
+
 
 ggsave(paste0(PATH_SAVE_EVAP_TREND_FIGURES_SUPP, "fig_global_topology_p_value_stability.png"), 
        width = 8, height = 8)
