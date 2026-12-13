@@ -1,121 +1,260 @@
-# Figure 6: basin-grid consistency after water-balance filtering ---------------
+# Figure 6: retained-pair consistency overview ----
 library(data.table)
 library(sf)
 library(ggplot2)
-library(ggrepel)
-library(cowplot)
-source("source/partition_evap_analysis.R")
+library(ggpubr)
+
+source("source/partition_evap.R")
 source("source/partition_evap_graphics.R")
 source("projects/partition_evap/figures_manuscript/source/manuscript_io.R", local = TRUE)
 
-# Configuration ---------------------------------------------------------------
+# Configuration ----
+wb_tolerance <- 0.10
+gap_threshold_pp <- 10
+large_difference_threshold <- 0.20
+joint_area_limit <- 0.20
+area_limits <- 0.20
+consistency_levels <- c("Consistent across scales; large differences limited", "Consistent across scales; large differences widespread",
+                         "Different across scales; large differences limited", "Different across scales; large differences widespread")
+consistency_cols <- setNames(
+  c("#08519C", "#9ECAE1", "#E2A374", "#D9B3B3"), consistency_levels
+)
+stopifnot(joint_area_limit %in% area_limits)
 paths <- manuscript_paths()
-input_file <- file.path(PATH_SAVE_PARTITION_EVAP, "basin_environmental_composition.rds")
-figure_height_cm <- 40
+output_folder <- paths$main
+# Only absorb machine-scale arithmetic error at strict/inclusive boundaries.
+gap_tolerance_pp <- 100 * .Machine$double.eps
+area_tolerance <- 10 * .Machine$double.eps
 
-# Fresh analysis outputs; grouping and proportions are not fitted in this plot -
-inputs <- readRDS(input_file)
-basin_summary <- copy(as.data.table(inputs$basin_summary))
-settings <- attr(basin_summary, "criteria")
-stopifnot(!is.null(settings), all(c("proportion_joint", "proportion_gap", "proportion_area_20") %in% names(basin_summary)))
-setorder(basin_summary, grouped_rank)
-basin_order <- basin_summary$ma_basin
-group_code_levels <- as.character(inputs$group_sizes$group_code)
-basin_summary[, `:=`(basin_plot = factor(ma_basin, levels = basin_order),
-  group_code = factor(group_code, levels = group_code_levels),
-  retained_count_group = cut(N_retained, c(-Inf, 0, 1, 3, 5, 7, Inf), labels = retained_count_levels))]
-basin_labels <- setNames(paste0(basin_summary$basin_name, " (", basin_summary$ma_basin, ")"), basin_order)
-
-# a: Geography of joint consistency ------------------------------------------
-ma_sf <- readRDS(file.path(PATH_SAVE_PARTITION_EVAP, "ma_basins_spatial.rds"))
+# Compact inputs from 11g; no global grid data or 11i selection ----
+pair_summary <- as.data.table(readRDS(paste0(
+  PATH_SAVE_PARTITION_EVAP, "basin_product_pair_summary.rds"
+)))
+product_status <- as.data.table(readRDS(paste0(
+  PATH_SAVE_PARTITION_EVAP, "basin_pair_product_status.rds"
+)))
+ma_sf <- readRDS(paste0(PATH_SAVE_PARTITION_EVAP, "ma_basins_spatial.rds"))
+stopifnot(
+  isTRUE(all.equal(attr(pair_summary, "wb_tolerance"), wb_tolerance)),
+  isTRUE(all.equal(attr(product_status, "wb_tolerance"), wb_tolerance))
+)
+if (!"large_difference_fraction" %in% names(pair_summary) ||
+    !isTRUE(all.equal(attr(pair_summary, "large_difference_threshold"),
+                     large_difference_threshold))) {
+  stop("Rerun 11g to calculate area with pairwise difference >20%.")
+}
+pair_summary[, ma_basin := as.character(ma_basin)]
+product_status[, ma_basin := as.character(ma_basin)]
 ma_sf$BasinID <- as.character(ma_sf$BasinID)
+stopifnot(
+  !anyDuplicated(product_status[, .(ma_basin, dataset)]),
+  !anyDuplicated(pair_summary[, .(
+    ma_basin, product_1 = pmin(as.character(dataset.x), as.character(dataset.y)),
+    product_2 = pmax(as.character(dataset.x), as.character(dataset.y))
+  )]),
+  all(pair_summary$dataset.x != pair_summary$dataset.y),
+  !anyDuplicated(ma_sf$BasinID),
+  all(product_status$ma_basin %in% ma_sf$BasinID)
+)
+
+# Every retained combination counts once, with equal weight across pairs.
+retained_pairs <- copy(pair_summary[both_retained %in% TRUE])
+retention_x <- product_status[, .(ma_basin, dataset.x = dataset,
+                                  retained_x_check = retained)]
+retention_y <- product_status[, .(ma_basin, dataset.y = dataset,
+                                  retained_y_check = retained)]
+retained_pairs <- merge(retained_pairs, retention_x,
+                          by = c("ma_basin", "dataset.x"), all.x = TRUE)
+retained_pairs <- merge(retained_pairs, retention_y,
+                          by = c("ma_basin", "dataset.y"), all.x = TRUE)
+stopifnot(all(retained_pairs$retained_x_check %in% TRUE),
+          all(retained_pairs$retained_y_check %in% TRUE))
+retained_pairs[, c("retained_x_check", "retained_y_check") := NULL]
+retained_pairs[, aggregated_sym_rel_diff := fifelse(
+  is.finite(net_difference) & net_difference >= 0 &
+    is.finite(pair_mean_et) & pair_mean_et > 0,
+  net_difference / pair_mean_et, NA_real_
+)]
+retained_pairs[, gap_pp :=
+                 100 * abs(median_sym_rel_diff - aggregated_sym_rel_diff)]
+# Use one common assessable-pair denominator for the map and both criteria.
+# Missing metrics are unavailable, not failed criteria; retain their counts.
+retained_pairs[, assessable :=
+  is.finite(gap_pp) & is.finite(median_sym_rel_diff) &
+    median_sym_rel_diff >= 0 & is.finite(large_difference_fraction) &
+    large_difference_fraction >= 0 & large_difference_fraction <= 1]
+retained_pairs[, gap_pass :=
+  assessable & gap_pp < gap_threshold_pp - gap_tolerance_pp]
+retained_pairs[, area_pass :=
+  assessable & large_difference_fraction <= joint_area_limit + area_tolerance]
+retained_pairs[, joint_pass := gap_pass & area_pass]
+retained_pairs[, consistency_class := fcase(
+  !assessable, NA_character_,
+  joint_pass, "Consistent across scales; large differences limited",
+  gap_pass, "Consistent across scales; large differences widespread",
+  area_pass, "Different across scales; large differences limited",
+  default = "Different across scales; large differences widespread"
+)]
+pair_counts <- retained_pairs[, .(
+  N_retained_pairs = .N,
+  N_assessable_pairs = sum(assessable),
+  N_gap_pass = sum(gap_pass, na.rm = TRUE),
+  N_joint_pass = sum(joint_pass, na.rm = TRUE)
+), .(ma_basin)]
+for (area_limit in area_limits) {
+  count_column <- paste0("N_area_", 100 * area_limit)
+  area_counts <- retained_pairs[, .(N_pass = sum(
+    assessable & large_difference_fraction <= area_limit + area_tolerance,
+    na.rm = TRUE
+  )), .(ma_basin)]
+  pair_counts[area_counts, on = "ma_basin", (count_column) := i.N_pass]
+}
+
+# Include all basins, including those without an assessable retained pair.
+basin_names <- as.data.table(st_drop_geometry(ma_sf))[
+  , .(ma_basin = BasinID, basin_name = Name)
+]
+retained_counts <- product_status[, .(
+  N_products = .N, N_retained = sum(retained)
+), .(ma_basin)]
+basin_summary <- merge(basin_names, retained_counts, by = "ma_basin", all.x = TRUE)
+basin_summary <- merge(basin_summary, pair_counts, by = "ma_basin", all.x = TRUE)
+count_columns <- c("N_retained_pairs", "N_assessable_pairs", "N_gap_pass",
+                    "N_joint_pass", paste0("N_area_", 100 * area_limits))
+for (count_column in count_columns) {
+  set(basin_summary, which(is.na(basin_summary[[count_column]])), count_column, 0L)
+}
+basin_summary[, `:=`(
+  N_possible_pairs = N_retained * (N_retained - 1) / 2,
+  N_unassessable_pairs = N_retained * (N_retained - 1) / 2 - N_assessable_pairs,
+  proportion_gap = fifelse(N_assessable_pairs > 0,
+                            N_gap_pass / N_assessable_pairs, NA_real_),
+  proportion_joint = fifelse(N_assessable_pairs > 0,
+                              N_joint_pass / N_assessable_pairs, NA_real_)
+)]
+stopifnot(all(basin_summary$N_retained_pairs <= basin_summary$N_possible_pairs,
+              na.rm = TRUE))
+area_proportion_columns <- paste0("proportion_area_", 100 * area_limits)
+for (area_index in seq_along(area_limits)) {
+  basin_summary[, (area_proportion_columns[area_index]) := fifelse(
+    N_assessable_pairs > 0,
+    get(paste0("N_area_", 100 * area_limits[area_index])) / N_assessable_pairs,
+    NA_real_
+  )]
+}
+setorder(basin_summary, ma_basin)
+
+# Partition the same assessable pairs into four mutually exclusive classes.
+area_count_column <- paste0("N_area_", 100 * joint_area_limit)
+basin_summary[, `:=`(
+  N_gap_only = N_gap_pass - N_joint_pass,
+  N_area_only = get(area_count_column) - N_joint_pass,
+  N_neither = N_assessable_pairs - N_gap_pass -
+    get(area_count_column) + N_joint_pass
+)]
+class_count_columns <- c("N_joint_pass", "N_gap_only", "N_area_only", "N_neither")
+stopifnot(
+  all(as.matrix(basin_summary[, ..class_count_columns]) >= 0),
+  all(rowSums(basin_summary[, ..class_count_columns]) ==
+        basin_summary$N_assessable_pairs)
+)
+
+# Sort the stacked barplot by the proportion meeting both map criteria.
+# Keep the gap proportion as a tie-breaker; gray basins go last.
+basin_order <- basin_summary[order(
+  is.na(proportion_joint), -proportion_joint, -proportion_gap,
+  as.integer(ma_basin), na.last = TRUE
+), ma_basin]
+basin_summary[, basin_plot := factor(ma_basin, levels = basin_order)]
+basin_labels <- setNames(
+  paste0(basin_summary$basin_name, " (", basin_summary$ma_basin, ")"),
+  basin_summary$ma_basin
+)
+consistency_bars <- melt(
+  basin_summary, id.vars = c("ma_basin", "basin_plot", "N_assessable_pairs"),
+  measure.vars = class_count_columns,
+  variable.name = "consistency_class", value.name = "N_pairs"
+)
+consistency_bars[, proportion := fifelse(
+  N_assessable_pairs > 0, N_pairs / N_assessable_pairs, NA_real_
+)]
+consistency_bars[, consistency_class := factor(consistency_class,
+  levels = class_count_columns, labels = consistency_levels)]
+unassessable <- copy(basin_summary[N_assessable_pairs == 0])
+unassessable[, status := fifelse(N_retained %in% 1,
+                                "One retained product", "Not assessable")]
+status_levels <- c("One retained product", "Not assessable")
+status_cols <- c("One retained product" = "gray70", "Not assessable" = "gray45")
+status_breaks <- status_levels[status_levels %in% unassessable$status]
+
+# a: Basin-grid consistency among assessable retained product pairs.
 map_data <- merge(ma_sf[, c("BasinID", "Name")], basin_summary,
-  by.x = "BasinID", by.y = "ma_basin", all.x = TRUE)
-map_data$joint_class <- as.character(cut(map_data$proportion_joint,
-  c(-Inf, 0, .25, .5, .75, 1), labels = basin_consistency_levels[1:5]))
-map_data$joint_class[is.na(map_data$joint_class)] <- "NA"
-map_data$joint_class <- factor(map_data$joint_class, levels = basin_consistency_levels)
-map_labels <- cbind(st_drop_geometry(map_data), st_coordinates(st_transform(
-  st_point_on_surface(st_transform(map_data, 6933)), 4326)))
+                    by.x = "BasinID", by.y = "ma_basin", all.x = TRUE)
+map_levels <- c("0%", ">0-20%", ">20-40%", ">40-60%", ">60-80%",
+                 ">80-100%", "One retained product", "Not assessable")
+map_data$joint_class <- as.character(cut(
+  map_data$proportion_joint, breaks = c(-Inf, 0, .2, .4, .6, .8, 1),
+  labels = map_levels[seq_len(6)]
+))
+map_data$joint_class[is.na(map_data$joint_class)] <- "Not assessable"
+map_data$joint_class[map_data$N_retained %in% 1] <- "One retained product"
+map_data$joint_class <- factor(map_data$joint_class, levels = map_levels)
+map_cols <- setNames(c("#F2F2F2", "#DEEBF7", "#C6DBEF", "#9ECAE1",
+                        "#4292C6", "#08519C", "gray70", "gray45"), map_levels)
+# Only show unavailable pair data in the legend when such a basin exists.
+map_breaks <- map_levels[map_levels != "Not assessable" |
+                          any(map_data$joint_class == "Not assessable")]
 fig_map <- ggplot() +
-  geom_sf(data = world_no_antarctica, fill = "gray95", colour = "gray80", linewidth = .04) +
-  geom_sf(data = map_data, aes(fill = joint_class), colour = "gray45", linewidth = .04) +
-  geom_label_repel(data = map_labels, aes(X, Y, label = BasinID), seed = 42,
-    min.segment.length = 0, box.padding = .35, point.padding = .05, size = 2 * manuscript_font_scale,
-    colour = "gray25", fill = "white", segment.colour = "gray35", max.overlaps = Inf) +
-  scale_fill_manual(values = basin_consistency_colours, limits = basin_consistency_levels,
-    drop = FALSE, name = "Basin-grid consistency\nbetween products",
-    guide = guide_legend(ncol = 1, title.position = "top")) +
+  geom_sf(data = world_no_antarctica,
+            fill = "gray95", colour = "gray80", linewidth = .2) +
+  geom_sf(data = map_data, aes(fill = joint_class),
+            colour = "gray45", linewidth = .25) +
+  scale_fill_manual(values = map_cols, limits = map_levels, breaks = map_breaks, drop = FALSE,
+                      name = "Basin-grid consistency\nbetween products (%)",
+                      guide = guide_legend(nrow = 2, byrow = TRUE)) +
   scale_y_continuous(breaks = seq(-60, 60, 30)) +
   coord_sf(ylim = c(-70, 90), expand = FALSE) +
-  labs(x = NULL, y = NULL, title = "a") + theme_map_fig5 +
-  theme(legend.position = "left")
+  labs(x = NULL, y = NULL, title = "a") +
+  theme_map_fig5 + theme(legend.position = "bottom")
 
-# b-d: Same retained-pair denominator and basin order in all three panels ------
-panel_metrics <- c("proportion_joint", "proportion_gap", "proportion_area_20")
-panel_titles <- c("b  Basin-grid consistency between products",
-  paste0("c  Absolute basin-grid gap <", settings$gap_threshold_pp, " pp"),
-  paste0("d  Grid-cell differences >", 100 * settings$large_difference_threshold,
-    "% over no more than ", 100 * settings$joint_area_limit, "% of area"))
 bar_theme <- theme_fig5 + theme(
   panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(),
-  panel.spacing.x = grid::unit(2.5, "mm"),
-  plot.title = element_text(face = "bold", size = 11 * manuscript_font_scale),
-  strip.text.x = element_text(face = "bold", size = 8 * manuscript_font_scale),
-  axis.text.x = element_blank(), axis.ticks.x = element_blank(),
-  legend.position = "right", legend.title = element_text(size = 9 * manuscript_font_scale),
-  legend.text = element_text(size = 9 * manuscript_font_scale))
-bar_panels <- list()
-for (i in seq_along(panel_metrics)) {
-  data <- copy(basin_summary)
-  data[, value := get(panel_metrics[i])]
-  p <- ggplot(data, aes(basin_plot)) + geom_blank(aes(y = 0)) +
-    geom_col(data = data[!is.finite(value)], aes(y = 1), fill = "gray70", width = .8)
-  if (i == 1) {
-    p <- p + geom_col(data = data[is.finite(value)],
-      aes(y = value, fill = retained_count_group), width = .8) +
-      scale_fill_manual(values = retained_count_colours, limits = retained_count_levels[3:6],
-        drop = FALSE, name = "Retained\nproducts (n)")
-  } else {
-    p <- p + geom_col(data = data[is.finite(value)], aes(y = value),
-      fill = if (i == 2) "#4D648D" else "#D99543", width = .8)
-  }
-  if (i == 1) {
-    p <- p + geom_point(data = data[is.finite(value) & value == 0],
-      aes(y = 0, fill = retained_count_group), shape = 22, colour = "gray30",
-      size = 1.6, stroke = .2, show.legend = FALSE)
-  } else {
-    p <- p + geom_point(data = data[is.finite(value) & value == 0], aes(y = 0),
-      shape = 22, fill = "white", colour = "gray30", size = 1.6, stroke = .2)
-  }
-  p <- p + geom_hline(yintercept = c(.25, .5, .75), colour = "gray65", linetype = "dashed", linewidth = .25) +
-    facet_grid(cols = vars(group_code), scales = "free_x", space = "free_x",
-      labeller = labeller(group_code = basin_group_labels)) +
-    scale_x_discrete(labels = basin_labels, drop = TRUE) +
-    scale_y_continuous(breaks = seq(0, 1, .25), labels = scales::label_percent(accuracy = 1),
-      expand = expansion(mult = c(.025, .02))) +
-    coord_cartesian(ylim = c(0, 1)) +
-    labs(x = NULL, y = "Proportion of\nretained pairs", title = panel_titles[i]) + bar_theme
-  if (i > 1) p <- p + theme(strip.text.x = element_blank(), strip.background.x = element_blank())
-  if (i == length(panel_metrics)) p <- p + theme(
-    axis.text.x = element_text(angle = 60, hjust = 1, vjust = 1,
-      size = 7 * manuscript_font_scale, margin = margin(t = 3)),
-    axis.ticks.x = element_line(), plot.margin = margin(5.5, 8, 18, 5.5))
-  bar_panels[[i]] <- p
-  built <- ggplot_build(p)
-  for (j in seq_len(nrow(built$layout$layout))) {
-    code <- as.character(built$layout$layout$group_code[j])
-    scale_index <- built$layout$layout$SCALE_X[j]
-    stopifnot(identical(as.character(built$layout$panel_scales_x[[scale_index]]$get_limits()),
-      basin_summary[as.character(group_code) == code, ma_basin]))
-  }
-}
-aligned <- align_plots(plotlist = bar_panels, align = "v", axis = "lr")
-body <- plot_grid(plotlist = aligned, ncol = 1, rel_heights = c(1.05, .8, 1.2))
-fig_overview <- plot_grid(fig_map, body, ncol = 1, rel_heights = c(1.55, 3.05))
+  legend.position = "bottom", plot.title = element_text(face = "bold", size = 11)
+)
+# Gray columns indicate unavailable comparisons, rather than zero passes.
+fig_criteria <- ggplot(consistency_bars, aes(basin_plot)) +
+  geom_col(data = unassessable, aes(y = 1, fill = status), width = .8) +
+  geom_col(data = consistency_bars[is.finite(proportion)],
+             aes(y = proportion, fill = consistency_class),
+             position = position_stack(reverse = TRUE), width = .8) +
+  geom_hline(yintercept = c(.25, .5, .75), colour = "gray45",
+               linetype = "dashed", linewidth = .3) +
+  scale_fill_manual(values = c(consistency_cols, status_cols),
+                      limits = c(consistency_levels, status_levels),
+                      breaks = c(consistency_levels, status_breaks),
+                      labels = function(x) sub("; ", ";\n", x, fixed = TRUE),
+                      drop = FALSE, name = NULL,
+                      guide = guide_legend(ncol = 2, byrow = TRUE)) +
+  scale_x_discrete(labels = basin_labels, drop = FALSE) +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, .25),
+                      oob = scales::squish,
+                      labels = scales::label_percent(accuracy = 1),
+                      expand = expansion(mult = c(0, .03))) +
+  labs(x = "Basin", y = "Proportion of\nretained pairs",
+       title = "b  Agreement among retained product pairs") +
+  bar_theme + theme(axis.text.x = element_text(angle = 60, hjust = 1, size = 7))
+fig_overview <- ggarrange(fig_map, fig_criteria,
+                           ncol = 1, heights = c(1.5, 1.1), align = "v")
 
-# Export ---------------------------------------------------------------------
+# Save to the manuscript namespace, without overwriting exploratory summaries.
+settings <- list(wb_tolerance = wb_tolerance, gap_threshold_pp = gap_threshold_pp,
+                 large_difference_threshold = large_difference_threshold,
+                 joint_area_limit = joint_area_limit,
+                 denominator = "retained pairs with both differences and valid area fraction")
+attr(basin_summary, "criteria") <- settings
+attr(retained_pairs, "criteria") <- settings
+saveRDS(basin_summary, file.path(paths$data, "fig6_retained_pair_consistency_summary.rds"))
+saveRDS(retained_pairs, file.path(paths$data, "fig6_retained_pair_consistency_pairs.rds"))
+fwrite(basin_summary, file.path(paths$data, "fig6_retained_pair_consistency_summary.csv"))
 save_manuscript_figure(fig_overview,
-  file.path(paths$main, "fig6_retained_pair_consistency"), c(figure_widths, figure_height_cm))
-ggsave(file.path(paths$main, "fig6_retained_pair_consistency_preview.png"), fig_overview,
-  width = figure_widths, height = figure_height_cm, units = "cm", dpi = 120, bg = "white")
+  file.path(paths$main, "fig6_retained_pair_consistency"), c(figure_widths, 28))

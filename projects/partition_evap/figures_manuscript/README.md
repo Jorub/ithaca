@@ -2,15 +2,14 @@
 
 Executable main and SI entrypoints adapted from the existing plotting code.
 Run from the **ithaca repository root**, with the existing project configuration
-and server data available. The original plotting and analysis scripts are preserved
-under `../archive/`. These entrypoints are now the manuscript plotting versions.
+and server data available. The original plotting and analysis scripts are kept
+intact. These entrypoints are now the manuscript plotting versions.
 
 ## Run
 
 ```sh
 Rscript projects/partition_evap/figures_manuscript/run_figures.R main
 Rscript projects/partition_evap/figures_manuscript/run_figures.R si
-Rscript projects/partition_evap/figures_manuscript/run_figures.R all
 # Optional individual-map gallery exports:
 Rscript projects/partition_evap/figures_manuscript/run_figures.R online
 ```
@@ -18,14 +17,10 @@ Rscript projects/partition_evap/figures_manuscript/run_figures.R online
 An individual main/SI script can also be sourced directly from the repository
 root. No preparation or production analysis is started automatically.
 
-The `all` scope runs all 24 main/SI entrypoints; optional online maps are separate.
-Each run writes a status/timing CSV and a warnings CSV beside the output folders.
-
 Exports are isolated under `PATH_SAVE_PARTITION_EVAP_FIGURES/manuscript/`:
 
-- `main/`: eight main-figure slots; Figure 7 exports one six-basin board of
+- `main/`: seven main-figure slots; Figure 7 exports one six-basin board of
   signed ET differences. Relative differences and both product maps are SI.
-  Figure 8 puts water-balance rank first and sorts rows by that rank.
 - `si/`: contextual maps, scale series, basin overviews and full pair heatmaps.
 - `data/`: supporting CSV/RDS summaries and the selected pair list.
 - `online/`: optional individual two-panel pair maps; no website is published.
@@ -33,32 +28,41 @@ Exports are isolated under `PATH_SAVE_PARTITION_EVAP_FIGURES/manuscript/`:
 [Main entrypoints](main/README.md), [SI entrypoints](si/README.md), and
 [source provenance](source_inventory.csv) document the mapping from old code.
 Each main/SI script contains its own data preparation, plot layers and layout.
-The `source/` folder contains only shared export and legend utilities. Figure-specific
+The `source/` folder contains only shared export/legend utilities and the existing
+fingerprint calculation used for multiple environmental groups. Figure-specific
 builder functions are intentionally avoided so scripts can be read and edited
 section by section in RStudio.
 
 ## Prepared inputs
 
-Run the analysis first. Stages 29–32 prepare the summaries shared by main and SI
-figures: methods examples/global environmental fingerprints, coarse transitions,
-basin water-balance statistics and filtering changes, and compact pair maps.
-Existing stages supply environmental fractions, product roles, retention ranks
-and basin agreement class fractions. The figure scripts only read these results
-and prepare their visual presentation. They never run analysis as a fallback.
+Keep the existing preparation sequence and corrected caches:
 
-```sh
-# Refresh summaries from completed analysis inputs:
-ITHACA_RUN_LOCATION=local Rscript projects/partition_evap/run_analysis.R figure-summaries
-# Then render:
-ITHACA_RUN_LOCATION=local Rscript projects/partition_evap/figures_manuscript/run_figures.R all
-```
+1. Methods/global figures use the existing agreement grid, environmental
+   masks and saved reference thresholds. Figure 1 uses the existing
+   `figure1_timeseries.rds` and `figure1_selected_locations.rds`, with paths
+   supplied by `source/partition_evap.R`, as in the original figure script.
+2. Scale figures use corrected 13a output, KS outputs from 13d-13g, and
+   magnitude/distribution classes from 13h/13i for 1, 2, 4 and 8 degrees.
+3. Water-balance figures use the existing Figure 5a preparation outputs,
+   annual basin product data and `distribution_agreement_index_ma_basin.rds`.
+4. Filtering and pair figures use current outputs from
+   `11g_basin_product_pair_comparison.R`: `basin_product_pair_summary.rds`
+   (including area with symmetric relative difference >20%) and
+   `basin_pair_product_status.rds`.
+5. Main Figure 7 also reads the corrected global pairwise grid **once** and
+   selects only the six requested basin/pair combinations. It does not need
+   11i. The optional online series reads the 11i selection first.
+6. SI filtering changes use the two compact 11g summaries only. They do not
+   require `basin_filtering_grid_comparison.rds` or recalculate the global grid.
 
-The full `run_analysis.R` includes these summaries automatically. Configuration
-comes from `source/partition_evap_analysis.R`; use `ITHACA_RUN_LOCATION=server`
-on the server. Original prepared data, example coordinates, selected pairs and
-manually reviewed basin groups are preserved. Numerical tables belong to the
-analysis outputs; figure scripts save images, display-order metadata and the
-requested Figure 7 statistics document.
+Project configuration and graphics are sourced in the global environment,
+matching the existing figure scripts. Shared export and fingerprint utilities are
+sourced locally so the runner can keep figure settings separate. No manuscript
+script assigns its own replacement for `PATH_SAVE_PARTITION_EVAP`.
+
+The new main filtering figure reads compact product status only, avoiding
+the old global pairwise recalculation. Existing project source files supply
+paths, packages and themes; their configuration/install behaviour is inherited.
 
 ## Scientific definitions preserved
 
@@ -70,12 +74,12 @@ requested Figure 7 statistics document.
   fine-grid-reference classes are retained separately in the supporting RDS.
 - Water-balance accuracy is calculated **after** taking the median of product
   basin mean estimates. Agreement retains the existing 2000-2019 period;
-  water-balance errors use prepared 2000-2016 means. ETMonitor is excluded upstream by the shared analysis settings.
+  water-balance errors use prepared 2000-2016 means. The existing ETmonitor
+  treatment is preserved in ensemble figures pending the sensitivity rerun.
 - The inclusive water-balance product filter is +/-10%. Retained-pair
   consistency requires an absolute basin/local gap <10 pp and <=20% area
-  with pairwise relative difference >20%. Main Figure 6 shows the joint proportion
-  and each condition separately, using one common assessable-pair denominator.
-  Unavailable comparisons are gray (NA); true zero proportions remain zero.
+  with pairwise relative difference >20%. Its four stacked groups partition
+  one common assessable-pair denominator, with unavailable cases gray.
 - Filtering-change SI: both panels take the median across per-pair summaries.
   The local panel uses each pair's area-weighted median grid-cell difference;
   the aggregated panel uses each pair's basin-aggregated relative difference.
@@ -89,17 +93,14 @@ requested Figure 7 statistics document.
 - Exception overview uses positive local-minus-basin gap >=10 pp and C>50%.
   It is not the complement of the consistency definition.
 - Main Figure 7 selection is editable in [basin_examples.csv](basin_examples.csv).
-  ETMonitor is excluded from the full analysis by the shared settings;
-  JRA55 occurs only in Danube among the selected examples. Signed maps preserve the
+  ETmonitor is excluded from these examples and optional pair-map exports;
+  JRA55 occurs only in Danube. This does not silently remove ETmonitor from
+  the ensemble analyses or complete heatmaps. Signed maps preserve the
   requested A-minus-B orientation, including reversed stored pairs.
 
 ## Main versus SI
 
-Main Figure 6 shows the consistency map and three grouped barplots: the joint
-proportion, the basin-grid gap condition, and the limited-area condition.
-Figure 6 SI 01 shows a six-group basin map and five environmental-composition
-rows (land cover, biome, full Beck climate classes, ETOPO elevation and global ET
-quintiles). It omits the consistency barplot. Climate legends use class codes.
+Main Figure 6 shows basin-grid consistency among retained pairs.
 Compensation-frequency and filtering-change overviews remain in SI. Main Figure 5 contains the product-retention map, signed
 water-balance-error heatmap with dark-gray retention outlines, and excluded-
 product direction bars. The standalone excluded-product SI export is also retained. Main Figure 4 contains scatterplots; its median-error map
@@ -123,67 +124,17 @@ scale transitions, pair orientation and per-pair median filtering summaries. It 
 server data or regenerate production figures. Final rendering and layout
 inspection must be done on the server after running the entrypoints.
 
-Regression specifications for additional water-balance statistics remain to be
-discussed. Preliminary environmental k-means and both existing tree specifications
-are included in analysis stages 23-25; no retrospective best-member ranking
-has been introduced. Overall median acceptance counts and
+Regression specifications and subgroup definitions for additional water-balance
+statistics remain to be discussed. No regression model or retrospective
+best-member ranking has been introduced. Overall median acceptance counts and
 per-basin above/within/below-tolerance counts are exported with Figure 4.
 The selected examples are California, Danube, Yellow, Parana, Niger and Swan.
 Final caption wording and explanations of the spatial patterns remain open.
 
 AI assistance: OpenAI Codex adapted the existing human and AI-assisted plotting
 code, assembled the new entrypoints and wrote validation/documentation.
-The original source authorship is unchanged. The complete analysis and main/SI figures were run locally in November 2026.
+The original source authorship is unchanged. No production data were run locally.
 
 Figure 7 keeps the selected-basin maps free of numerical captions.
 Its four summary statistics are exported to CSV and a standalone HTML table
 document in `manuscript/data/`.
-
-## Analysis inputs
-
-Run `projects/partition_evap/run_analysis.R` first for the complete analysis
-without ETMonitor. Product membership and coverage come from
-`projects/partition_evap/analysis_settings.R`; output paths are shared by the
-analysis and these figures. See `../README.md` for execution and input details.
-
-Figure 1 coordinates are configured in `figure1_locations.csv`. Only M1 was
-reselected after excluding ETMonitor, preserving the original figure design.
-The SI environmental board omits the IPCC boundary map.
-
-## Shared basin groups
-
-Figure 5 panels b and c use `basin_environment_groups.csv` for the six
-manually agreed environmental groups. Group membership and group order
-match the environmental-composition figure; within each group, Figure 5 keeps
-its original descending retained-product count order, with numeric basin ID
-for ties. The plotted order is exported as `fig5_basin_order.csv`.
-Group labels appear above the
-heatmap; the excluded-product panel uses the same group boundaries and
-column widths. The map in panel a and the underlying water-balance results
-are unchanged. Set `ITHACA_BASIN_GROUPS` only to use another explicitly
-reviewed membership file.
-
-Figure 6 and the SI environmental figure sort within each reviewed group by
-joint consistency, then retained count, gap proportion and numeric basin ID.
-Figure 5 keeps its different within-group retained-count order. Shared palettes
-and group labels are explicit vectors in `source/partition_evap_graphics.R`;
-plot layers and layout remain visible inside each figure script. The Figure 6
-map uses five consistency bands plus NA, a left-side legend, and basin boundary
-linewidth 0.15 (Figure 5a uses 0.25).
-
-## Text size
-
-`manuscript_font_scale <- 1.2` in `source/partition_evap_graphics.R` enlarges
-shared themes and explicit text in all main and SI entrypoints by 20%. Explicit point
-sizes, line widths and scientific calculations retain their existing settings.
-Explicit font settings remain visible in each figure script. Figure 2 uses
-`Area fraction (%)` throughout, aligns panels e-g's titles above their plotting
-areas, and uses four wider bars occupying 78% of each category interval.
-
-Figure 6 SI 02 (`si/fig6_SI_02_agreement_consistency.R`) supports main
-Figure 6 with magnitude agreement and basin-grid consistency ordered by higher
-magnitude-agreement area (a-b), followed by distribution agreement and consistency
-ordered by higher distribution-agreement area (c-d). Higher agreement combines
-High and Above average. It uses the unchanged Figure 2 classes and current
-retained-pair consistency, with no environmental grouping. The script reads
-analysis outputs directly and exports the plotted fractions and both orders.

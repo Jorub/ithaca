@@ -1,5 +1,5 @@
 # figure support ----
-source('source/partition_evap_analysis.R')
+source('source/partition_evap.R')
 
 packages <- c(
   "ggplot2",
@@ -19,12 +19,16 @@ if (length(missing_packages) > 0) {
 
 invisible(lapply(packages, library, character.only = TRUE))
 
+library(ggplot2)
+library(ggpubr)
+library(ggnewscale)
+library(ggrepel)
+library(cowplot)
+library(scales)
 library(grid)
+library(rnaturalearth)
 
 
-
-# Shared text scale for manuscript themes and explicit figure labels.
-manuscript_font_scale <- 1.2
 
 ## color ----
 colset_biome_short <- c("B. Forests" = "#4D648D", "Deserts" = "#EBB582", "Flooded" = "#337BAE","Mangroves" = "#064470", "M. Grasslands" = "#D24136","Mediterranean" = "#F4CC70",
@@ -49,12 +53,12 @@ match_cols <- c(
 color_joint_agreement <- c("Both lower" = "#A63A3A",
                            "Both higher" = "#4D648D",
                            "Magnitude lower \nDistribution higher" = "#E2A374", 
-                           "Magnitude higher \nDistribution lower"= "#9467A8",
-                           "Average" = "gray95")
+                           "Magnitude higher \nDistribution lower"= "#6E5773",
+                           "Average" = "gray90")
 
 
 color_joint_agreement_short <- c("Distribution higher" = "#E2A374", "Both higher" = "#4D648D", 
-                           "Magnitude higher" = "#9467A8", "Both lower" = "#A63A3A")
+                           "Magnitude higher" = "#6E5773", "Both lower" = "#A63A3A")
 
 color_quartile_agreement <- c(
   "Low" = "#6A51A3",
@@ -169,14 +173,14 @@ cols_kg <- c(
 
 ## Themes ----
 
-theme_fig1 <- theme_bw(base_size = 11 * manuscript_font_scale) +
+theme_fig1 <- theme_bw(base_size = 11) +
   theme(
     legend.position = "none",
     panel.grid.major = element_blank(),
     panel.grid.minor = element_blank(),
-    axis.text = element_text(size = 10 * manuscript_font_scale),
-    axis.title = element_text(size = 10 * manuscript_font_scale),
-    plot.title = element_text(size = 10 * manuscript_font_scale, face = "bold", hjust = 0),
+    axis.text = element_text(size = 10),
+    axis.title = element_text(size = 10),
+    plot.title = element_text(size = 10, face = "bold", hjust = 0),
     plot.margin = margin(5.5, 8, 5.5, 5.5)
   )
 
@@ -190,10 +194,10 @@ theme_fig5 <- theme_fig1 +
   theme(
     panel.background = element_rect(fill = "white", colour = NA),
     plot.background = element_rect(fill = "white", colour = NA),
-    axis.text = element_text(size = 10 * manuscript_font_scale, colour = fig5_col_dark),
+    axis.text = element_text(size = 10, colour = fig5_col_dark),
     axis.ticks = element_line(colour = "grey45", linewidth = 0.25),
-    legend.title = element_text(size = 10 * manuscript_font_scale),
-    legend.text = element_text(size = 10 * manuscript_font_scale),
+    legend.title = element_text(size = 10),
+    legend.text = element_text(size = 10),
     strip.background = element_rect(fill = "white"),
     strip.text = element_text(colour = "black"),
     legend.position = "bottom"
@@ -213,7 +217,7 @@ theme_map <- theme_fig1 +
     panel.background = element_rect(fill = NA),
     panel.ontop = TRUE,
     panel.grid.major = element_line(colour = "gray70", linewidth = 0.2),
-    axis.text = element_text(color = "gray40", size = 10 * manuscript_font_scale),
+    axis.text = element_text(color = "gray40", size = 10),
     axis.ticks = element_line(color = "gray55", linewidth = 0.25),
     axis.ticks.length = grid::unit(0.12, "cm"),
     plot.margin = margin(5.5, 5.5, 5.5, 5.5)
@@ -224,7 +228,7 @@ theme_map_leg <- theme_fig1 +
     panel.background = element_rect(fill = NA),
     panel.ontop = TRUE,
     panel.grid.major = element_line(colour = "gray70", linewidth = 0.2),
-    axis.text = element_text(color = "gray40", size = 10 * manuscript_font_scale),
+    axis.text = element_text(color = "gray40", size = 10),
     axis.ticks = element_line(color = "gray55", linewidth = 0.25),
     axis.ticks.length = grid::unit(0.12, "cm"),
     plot.margin = margin(5.5, 5.5, 5.5, 5.5),
@@ -233,7 +237,7 @@ theme_map_leg <- theme_fig1 +
 
 theme_map_fig5 <- theme_map +
   theme(
-    plot.title = element_text(size = 12 * manuscript_font_scale, face = "bold", hjust = 0)
+    plot.title = element_text(size = 12, face = "bold", hjust = 0)
     #,
     #plot.margin = unit(c(0.1, 10, 0.1, 0.1), "cm")
   )
@@ -241,7 +245,7 @@ theme_map_fig5 <- theme_map +
 theme_map_SI <- theme_map +
   theme(
     legend.position = "right",
-    axis.text = element_text(color = "gray40", size = 10 * manuscript_font_scale),
+    axis.text = element_text(color = "gray40", size = 10),
     axis.ticks = element_line(color = "gray55", linewidth = 0.25),
     axis.ticks.length = grid::unit(0.12, "cm"),
     plot.margin = margin(5.5, 5.5, 5.5, 5.5)
@@ -335,9 +339,9 @@ arrow_colourbar_vertical <- function(
     bar_width = 0.18,
     cap_height = 0.06,
     tick_length = 0.06,
-    text_size = 3 * manuscript_font_scale,
-    title_size = 3.4 * manuscript_font_scale,
-    subtitle_size = 2.8 * manuscript_font_scale,
+    text_size = 3,
+    title_size = 3.4,
+    subtitle_size = 2.8,
     ticks_colour = "black",
     frame_colour = "gray35",
     tick_linewidth = 0.35,
@@ -487,60 +491,4 @@ arrow_colourbar_vertical <- function(
   }
   
   p
-}
-
-# Shared basin-figure presentation: explicit vectors, no figure builders -------
-basin_group_labels <- c(A = "Temperate biome\nTemperate climate",
-  H = "Temperate biome\nContinental climate", D = "Tropical and\nsubtropical biomes",
-  C = "Warm\nand dry", G = "Boreal", F = "High\nelevation")
-basin_group_colours <- c(A = "#20B35B", H = "#2995E8", D = "#F2C632",
-  C = "#F46B35", G = "#8856D9", F = "#E83E8C")
-retained_count_levels <- c("0", "1", "2-3", "4-5", "6-7", "8+")
-retained_count_colours <- c("0" = "gray95", "1" = "gray45", "2-3" = "#D8B365",
-  "4-5" = "#80B8A6", "6-7" = "#4C84A8", "8+" = "#76558B")
-basin_consistency_levels <- c("0%", ">0-25%", ">25-50%", ">50-75%", ">75-100%", "NA")
-basin_consistency_colours <- setNames(c("#F2F2F2", "#C6DBEF", "#6BAED6",
-  "#3182BD", "#08519C", "gray70"), basin_consistency_levels)
-basin_land_colours <- c(
-  "Barren" = "#B89A73", "Croplands" = "#E6AB02", "Forests" = "#1B7837",
-  "Grasslands" = "#A6D854", "Other" = "#8C8C8C", "Savannas" = "#D95F02",
-  "Shrublands" = "#8062A5", "Snow/Ice" = "#C7E9F1", "Water" = "#2878B5"
-)
-basin_biome_colours <- c(
-  "B. Forests" = "#1F78B4", "Deserts" = "#E6B67D", "Flooded" = "#33A6A0",
-  "M. Grasslands" = "#A73A52", "Mediterranean" = "#E6BE35",
-  "T. Forests" = "#237A3B", "T. Grasslands" = "#8B5E3C",
-  "T/S Forests" = "#729E2E", "T/S Grasslands" = "#E77952", "Tundra" = "#9CB7D3"
-)
-basin_biome_labels <- c(
-  "B. Forests" = "Boreal forests", "Deserts" = "Deserts & xeric\nshrublands",
-  "Flooded" = "Flooded", "M. Grasslands" = "Montane grasslands",
-  "Mediterranean" = "Mediterranean", "T. Forests" = "Temperate forests",
-  "T. Grasslands" = "Temperate grasslands", "T/S Forests" = "Tropical/subtropical\nforests",
-  "T/S Grasslands" = "Tropical/subtropical\ngrasslands", "Tundra" = "Tundra",
-  "Unclassified" = "Unclassified"
-)
-basin_climate_colours <- c(
-  Af = "#0000FF", Am = "#0078FF", Aw = "#46AAFA",
-  BWh = "#FF0000", BWk = "#FF9696", BSh = "#F5A500", BSk = "#FFDC64",
-  Csa = "#FFFF00", Csb = "#C8C800", Csc = "#969600",
-  Cwa = "#96FF96", Cwb = "#64C864", Cwc = "#329632",
-  Cfa = "#C8FF50", Cfb = "#64FF50", Cfc = "#32C800",
-  Dsa = "#FF00FF", Dsb = "#C800C8", Dsc = "#963296", Dsd = "#966496",
-  Dwa = "#AAAFFF", Dwb = "#5A78DC", Dwc = "#4B50B4", Dwd = "#320087",
-  Dfa = "#00FFFF", Dfb = "#37C8FF", Dfc = "#007D7D", Dfd = "#00465F",
-  ET = "#B2B2B2", EF = "#666666", Unclassified = "#BDBDBD"
-)
-basin_environment_colours <- list("Land cover" = basin_land_colours, "Biome" = basin_biome_colours,
-  "Climate (Beck v2)" = basin_climate_colours,
-  "Elevation" = setNames(c("#FFFFB2", "#FED976", "#FEB24C", "#FD8D3C",
-    "#E31A1C", "#800026"), c("0-100", "100-400", "400-800", "800-1500", "1500-3000", "3000+")),
-  "ET quantile" = setNames(c("#D9EAF4", "#9ECAE1", "#4292C6", "#1764AB", "#08306B"),
-    c("0-0.2", "0.2-0.4", "0.4-0.6", "0.6-0.8", "0.8-1")))
-
-for (environment in names(basin_environment_colours)) {
-  if (!"Unclassified" %in% names(basin_environment_colours[[environment]])) {
-    basin_environment_colours[[environment]] <- c(basin_environment_colours[[environment]],
-      "Unclassified" = "#BDBDBD")
-  }
 }

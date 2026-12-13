@@ -7,10 +7,10 @@ library(tibble)
 library(ggplot2)
 library(ggpubr)
 
-source("source/partition_evap_analysis.R")
+source("source/partition_evap.R")
 source("source/partition_evap_graphics.R")
 source("projects/partition_evap/figures_manuscript/source/manuscript_io.R", local = TRUE)
-
+source("projects/partition_evap/figures_manuscript/source/environmental_fingerprints.R", local = TRUE)
 
 source("source/geo_functions.R", local = TRUE)
 source("source/graphics.R", local = TRUE)
@@ -18,17 +18,53 @@ source("source/graphics.R", local = TRUE)
 # Configuration ----
 paths <- manuscript_paths()
 figure_height <- 36
-# Four bars occupy 78% of each category interval, with narrow gaps within groups.
-gradient_bar_width <- 0.18
-gradient_bar_offsets <- c("Both lower" = -.30, "Both higher" = -.10,
-                          "Magnitude higher" = .10, "Distribution higher" = .30)
 joint_levels_short <- c("Both higher", "Both lower", "Distribution higher", "Magnitude higher")
 
-# Prepared global agreement and environmental summaries ----------------------
-context <- readRDS(file.path(PATH_SAVE_PARTITION_EVAP, "global_agreement_summaries.rds"))
-dataset_agreement_grid_wise <- readRDS(file.path(PATH_SAVE_PARTITION_EVAP, "dataset_agreement_grid_wise.rds"))
-dataset_agreement_grid_wise[, joint_agreement := context$joint_map_class]
-agreement_levels <- c("Low", "Below average", "Average", "Above average", "High")
+# Data ----
+dataset_agreement_grid_wise <- readRDS(paste0(
+  PATH_SAVE_PARTITION_EVAP, "dataset_agreement_grid_wise.rds"
+))
+stopifnot(!anyDuplicated(dataset_agreement_grid_wise[, .(lon, lat)]))
+
+agreement_levels <- c(
+  "Low",
+  "Below average",
+  "Average",
+  "Above average",
+  "High"
+)
+
+dataset_agreement_grid_wise[, rel_dataset_agreement := factor(
+  rel_dataset_agreement,
+  levels = agreement_levels,
+  ordered = TRUE
+)]
+
+dataset_agreement_grid_wise[, dist_dataset_agreement := factor(
+  dist_dataset_agreement,
+  levels = agreement_levels,
+  ordered = TRUE
+)]
+
+dataset_agreement_grid_wise[, joint_agreement := NA_character_]
+
+dataset_agreement_grid_wise[rel_dataset_agreement %in% c("High", "Above average") &
+                              dist_dataset_agreement %in% c("High", "Above average"),
+                            joint_agreement:= "Both higher"]
+dataset_agreement_grid_wise[rel_dataset_agreement %in% c("Low", "Below average") &
+                              dist_dataset_agreement %in% c("Low", "Below average"),
+                            joint_agreement:= "Both lower"]
+dataset_agreement_grid_wise[rel_dataset_agreement %in% c("High", "Above average") &
+                              dist_dataset_agreement %in% c("Low", "Below average"),
+                            joint_agreement:= "Magnitude higher \nDistribution lower"]
+dataset_agreement_grid_wise[rel_dataset_agreement %in% c("Low", "Below average") &
+                              dist_dataset_agreement %in% c("High", "Above average"),
+                            joint_agreement:= "Magnitude lower \nDistribution higher"]
+
+dataset_agreement_grid_wise[is.na(joint_agreement), joint_agreement := "Average"]
+
+dataset_agreement_grid_wise[, joint_agreement:= as.factor(joint_agreement)]
+
 joint_levels <- levels(dataset_agreement_grid_wise$joint_agreement)
 
 # Panel a: Magnitude agreement ----
@@ -72,6 +108,7 @@ to_plot_stars$rel_dataset_agreement <- factor(
   levels = agreement_levels
 )
 
+levels(to_plot_stars$rel_dataset_agreement)
 
 ## plot ----
 fig_a <- ggplot() +
@@ -210,7 +247,13 @@ fig_c <-  ggplot() +
 fig_c <- fig_c + theme(legend.position = "none")
 
 # Panel c: area fraction inset ----
-joint_area_stats <- context$joint_area_stats
+total_area <- dataset_agreement_grid_wise[,
+                                          sum(area, na.rm = TRUE)
+]
+
+joint_area_stats <- dataset_agreement_grid_wise[,.(
+  area_fraction = sum(area, na.rm = TRUE) / total_area
+), by = joint_agreement]
 
 ### bar plot ----
 bar_joint <- ggplot(
@@ -230,7 +273,7 @@ bar_joint <- ggplot(
   geom_text(
     aes(label = round(area_fraction * 100, digits = 1)),
     hjust = -0.15,
-    size = 3 * manuscript_font_scale
+    size = 3
   ) +
   scale_fill_manual(
     values = color_joint_agreement,
@@ -239,7 +282,7 @@ bar_joint <- ggplot(
   labs(
     x = NULL,
     y = NULL,
-    title = "Area fraction (%)"
+    title = "Area fraction [%]"
   ) +
   coord_flip() +
   theme_fig1+
@@ -251,29 +294,183 @@ bar_joint <- ggplot(
   )
 
 # Panel d: environmental fingerprints ----
-environments_select_higher <- context$fingerprints[[1]]
-environments_select_lower <- context$fingerprints[[2]]
-environments_select_q_higher <- context$fingerprints[[3]]
-environments_select_d_higher <- context$fingerprints[[4]]
-environments <- levels(environments_select_higher$environment)
-environments_level <- c("Both higher", "Both lower", "Magnitude \nhigher", "Distribution \nhigher")
+joint_land <- dataset_agreement_grid_wise[, .(area_agreement = sum(area)), .(land_cover_short_class, rel_dataset_agreement, dist_dataset_agreement)]
+joint_land[, environment := land_cover_short_class]
+joint_land[, group := "Landcover"]
+joint_land[, land_cover_short_class := NULL]
+joint_land <- joint_land[complete.cases(joint_land)]
+
+joint_biome <- dataset_agreement_grid_wise[, .(area_agreement = sum(area)), .(biome_short_class, rel_dataset_agreement, dist_dataset_agreement)]
+joint_biome[, environment := biome_short_class]
+joint_biome[, group := "Biome"]
+joint_biome[, biome_short_class := NULL]
+joint_biome <- joint_biome[complete.cases(joint_biome)]
+
+joint_KG <- dataset_agreement_grid_wise[, .(area_agreement = sum(area)), .(KG_beck, rel_dataset_agreement, dist_dataset_agreement)]
+joint_KG[, environment := KG_beck]
+joint_KG[, group := "Koeppen Geiger"]
+joint_KG[, KG_beck := NULL]
+joint_KG <- joint_KG[complete.cases(joint_KG)]
+
+joint_IPCC <- dataset_agreement_grid_wise[, .(area_agreement = sum(area)), .(IPCC_ref_region, rel_dataset_agreement, dist_dataset_agreement)]
+joint_IPCC[, environment := IPCC_ref_region]
+joint_IPCC[, group := "IPCC regions"]
+joint_IPCC[, IPCC_ref_region := NULL]
+joint_IPCC <- joint_IPCC[complete.cases(joint_IPCC)]
+
+joint_evap_agreement <- merge(joint_land, joint_biome, all = T,
+                              by = c("group", "environment",
+                                     "area_agreement",
+                                     "rel_dataset_agreement",
+                                     "dist_dataset_agreement"))
+
+joint_evap_agreement <- merge(joint_evap_agreement, joint_KG, all = T,
+                              by = c("group", "environment",
+                                     "area_agreement",
+                                     "rel_dataset_agreement",
+                                     "dist_dataset_agreement"))
+
+joint_evap_agreement <- merge(joint_evap_agreement, joint_IPCC, all = T,
+                              by = c("group", "environment",
+                                     "area_agreement",
+                                     "rel_dataset_agreement",
+                                     "dist_dataset_agreement"))
+
+joint_evap_agreement[, area_fraction := area_agreement/sum(area_agreement), .(environment, group)]
+
+lower <- c("Low", "Below average")
+higher <- c("High", "Above average")
+
+joint_evap_agreement_lower <- joint_evap_agreement[rel_dataset_agreement %in% lower &
+                                                     dist_dataset_agreement %in% lower]
+
+joint_evap_agreement_lower_summary <-
+  joint_evap_agreement_lower[,.(area_fraction = sum(area_fraction),
+                                area = sum(area_agreement)),
+                             .(environment, group)]
+
+joint_evap_agreement_higher <- joint_evap_agreement[rel_dataset_agreement %in% higher &
+                                                      dist_dataset_agreement %in% higher]
+
+joint_evap_agreement_higher_summary <-
+  joint_evap_agreement_higher[, .(area_fraction = sum(area_fraction),
+                                  area = sum(area_agreement)), .(environment, group)]
+
+contrast_evap_agreement_d_higher <- joint_evap_agreement[rel_dataset_agreement %in% lower &
+                                                           dist_dataset_agreement %in% higher]
+
+contrast_evap_agreement_d_higher_summary <-
+  contrast_evap_agreement_d_higher[, .(area_fraction = sum(area_fraction),
+                                       area = sum(area_agreement)),
+                                   .(environment, group)]
+
+contrast_evap_agreement_q_higher <- joint_evap_agreement[rel_dataset_agreement %in% higher &
+                                                           dist_dataset_agreement %in% lower]
+
+contrast_evap_agreement_q_higher_summary <-
+  contrast_evap_agreement_q_higher[, .(area_fraction = sum(area_fraction),
+                                       area = sum(area_agreement)), .(environment, group)]
+
+environments <- c(
+  "BWh", "ARP", "Barren", "Deserts",
+  "ET", "TIB", "Shrublands", "Tundra",
+  "Af",  "NWS", "Forests", "T/S Forests",
+  "BSh", "EAU", "Savannas", "Mediterranean"
+)
+
+group_names <- unique(joint_evap_agreement$group)
+
+all_order <- make_environment_order(
+  joint_evap_agreement,
+  group_name = group_names
+)
+
+environments_order <- as.character(all_order[all_order %in% environments])
+
+environments <- rev(environments_order)
+
+environments_select <- joint_evap_agreement[environment %in% environments]
+
+environments_select[, environment := factor(environment, levels = environments,
+                                            ordered = T)]
+environments_select[,unique(environment)]
+
+environments_select_higher <- environments_select[rel_dataset_agreement %in% higher &
+                                                    dist_dataset_agreement %in%  higher,
+                                                  .(x = "Both higher", area_fraction = sum(area_fraction)), .(environment)]
+environments_select_higher <- merge(environments_select_higher,
+                                    environments_select[,.(environment = unique(environment))],
+                                    all = T, by = "environment")
+environments_select_higher[is.na(area_fraction), area_fraction := 0]
+environments_select_higher[is.na(x), x := "Both higher"]
+environments_select_higher[, x_pos := 1]
+
+environments_select_lower <- environments_select[rel_dataset_agreement %in% lower &
+                                                   dist_dataset_agreement %in%  lower,
+                                                 .(x = "Both lower", area_fraction = sum(area_fraction)), .(environment)]
+environments_select_lower <- merge(environments_select_lower,
+                                   environments_select[,.(environment = unique(environment))],
+                                   all = T, by = "environment")
+environments_select_lower[is.na(area_fraction), area_fraction := 0]
+environments_select_lower[is.na(x), x := "Both lower"]
+environments_select_lower[, x_pos := 2]
+
+environments_select_q_higher <- environments_select[rel_dataset_agreement %in% higher &
+                                                      dist_dataset_agreement %in% lower,
+                                                    .(x = "Magnitude \nhigher", area_fraction = sum(area_fraction)), .(environment)]
+environments_select_q_higher <- merge(environments_select_q_higher,
+                                      environments_select[,.(environment = unique(environment))],
+                                      all = T, by = "environment")
+environments_select_q_higher[is.na(area_fraction), area_fraction := 0]
+environments_select_q_higher[is.na(x), x := "Magnitude \nhigher"]
+environments_select_q_higher[, x_pos := 3]
+
+environments_select_d_higher <- environments_select[rel_dataset_agreement %in% lower &
+                                                      dist_dataset_agreement %in% higher,
+                                                    .(x = "Distribution \nhigher", area_fraction = sum(area_fraction)), .(environment)]
+environments_select_d_higher <- merge(environments_select_d_higher,
+                                      environments_select[,.(environment = unique(environment))],
+                                      all = T, by = "environment")
+environments_select_d_higher[is.na(area_fraction), area_fraction := 0]
+environments_select_d_higher[is.na(x), x := "Distribution \nhigher"]
+environments_select_d_higher[, x_pos := 4]
+
+environments_joined <- rbind(environments_select_higher,
+                             environments_select_lower,
+                             environments_select_q_higher,
+                             environments_select_d_higher
+)
+
+environments_level <- environments_joined[, unique(as.factor(x))]
+
+environments_blue <- rbind(
+  environments_select_higher
+)
+
+environments_red <- rbind(
+  environments_select_lower
+)
+
+environments_purple <- rbind(environments_select_q_higher)
+
+environments_teal <- rbind(environments_select_d_higher)
 
 # Fingerprint matrix ----
 ## gg ----
 
 fig_fingerprints <- ggplot()+
-  geom_tile(data = environments_select_higher,
+  geom_tile(data = environments_blue,
             aes(y = environment, x = x_pos, fill = area_fraction),
             width = 0.98, color = "gray80", linewidth = 0.25)+
   geom_text(
-    data = environments_select_higher,
+    data = environments_blue,
     aes(
       y = environment,
       x = x_pos,
       label = percent(area_fraction, accuracy = 1),
       colour = area_fraction > 0.55
     ),
-    size = 3 * manuscript_font_scale,
+    size = 3,
     show.legend = FALSE
   ) +
   scale_fill_gradient(
@@ -285,18 +482,18 @@ fig_fingerprints <- ggplot()+
     labels = percent_format(accuracy = 1)
   )+
   ggnewscale::new_scale_fill() +
-  geom_tile(data = environments_select_lower,
+  geom_tile(data = environments_red,
             aes(y = environment, x = x_pos, fill = area_fraction),
             width = 0.98, color = "gray80", linewidth = 0.25)+
   geom_text(
-    data = environments_select_lower,
+    data = environments_red,
     aes(
       y = environment,
       x = x_pos,
       label = percent(area_fraction, accuracy = 1),
       colour = area_fraction > 0.55
     ),
-    size = 3 * manuscript_font_scale,
+    size = 3,
     show.legend = FALSE
   ) +
   scale_fill_gradient(
@@ -308,41 +505,41 @@ fig_fingerprints <- ggplot()+
     labels = percent_format(accuracy = 1)
   )+
   ggnewscale::new_scale_fill() +
-  geom_tile(data = environments_select_q_higher,
+  geom_tile(data = environments_purple,
             aes(y = environment, x = x_pos, fill = area_fraction),
             width = 0.98, color = "gray80", linewidth = 0.25)+
   geom_text(
-    data = environments_select_q_higher,
+    data = environments_purple,
     aes(
       y = environment,
       x = x_pos,
       label = percent(area_fraction, accuracy = 1),
       colour = area_fraction > 0.55
     ),
-    size = 3 * manuscript_font_scale,
+    size = 3,
     show.legend = FALSE
   ) +
   scale_fill_gradient(
     low = "white",
-    high = unname(color_joint_agreement_short["Magnitude higher"]),
+    high = "#6E5773",
     name = "Contrasting agreement",
     limits = c(0, 1),
     breaks = seq(0, 1, 0.25),
     labels = percent_format(accuracy = 1)
   )+
   ggnewscale::new_scale_fill() +
-  geom_tile(data = environments_select_d_higher,
+  geom_tile(data = environments_teal,
             aes(y = environment, x = x_pos, fill = area_fraction),
             width = 0.98, color = "gray80", linewidth = 0.25)+
   geom_text(
-    data = environments_select_d_higher,
+    data = environments_teal,
     aes(
       y = environment,
       x = x_pos,
       label = percent(area_fraction, accuracy = 1),
       colour = area_fraction > 0.65
     ),
-    size = 3 * manuscript_font_scale,
+    size = 3,
     show.legend = FALSE
   ) +
   scale_fill_gradient(
@@ -369,18 +566,54 @@ fig_fingerprints <- ggplot()+
        title = "Environmental fingerprints of product agreement")
 
 # Panels e-g: joint agreement across gradients ----
-evap_quant_labels_v2 <- levels(context$et_gradient$evap_quant_v2)
-elev_labels <- context$elevation_labels
-lat_labels <- context$latitude_labels
+dataset_agreement_grid_wise[, lat_classes := cut(lat, seq(-60, 90, 30))]
+
+## labels ----
+evap_quant_labels <- levels(dataset_agreement_grid_wise$evap_quant)
+elev_labels <- levels(dataset_agreement_grid_wise$elev_class)
+lat_labels <- levels(dataset_agreement_grid_wise$lat_classes)
+
+## summarize evap quantiles ----
+dataset_agreement_grid_wise[evap_quant %in% evap_quant_labels[c(1,2)], evap_quant_v2 := "0-0.2"]
+dataset_agreement_grid_wise[evap_quant %in% evap_quant_labels[c(3,4)], evap_quant_v2 := "0.2-0.4"]
+dataset_agreement_grid_wise[evap_quant %in% evap_quant_labels[c(5,6)], evap_quant_v2 := "0.4-0.6"]
+dataset_agreement_grid_wise[evap_quant %in% evap_quant_labels[c(7,8)], evap_quant_v2 := "0.6-0.8"]
+dataset_agreement_grid_wise[evap_quant %in% evap_quant_labels[c(9,10)], evap_quant_v2 := "0.8-1"]
+dataset_agreement_grid_wise[, evap_quant_v2 := as.factor(evap_quant_v2)]
+evap_quant_labels_v2 <- levels(dataset_agreement_grid_wise$evap_quant_v2)
 
 ## Evapotranspiration ----
-joint_agreement <- copy(context$et_gradient)
+joint_evap_agreement <- dataset_agreement_grid_wise[, .(area_agreement = sum(area)), .(evap_quant_v2, rel_dataset_agreement, dist_dataset_agreement)]
+joint_evap_agreement[rel_dataset_agreement %in% c("Low", "Below average")
+                     & dist_dataset_agreement %in% c("Low", "Below average"),
+                     joint_agreement := "Both lower",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("High", "Above average")
+                     & dist_dataset_agreement %in% c("High", "Above average"),
+                     joint_agreement := "Both higher",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("High", "Above average")
+                     & dist_dataset_agreement %in% c("Low", "Below average"),
+                     joint_agreement := "Magnitude higher",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("Low", "Below average")
+                     & dist_dataset_agreement %in% c("High", "Above average"),
+                     joint_agreement := "Distribution higher",]
+
+joint_evap_agreement[, sum_area_agreement := sum(area_agreement), .(evap_quant_v2, joint_agreement)]
+joint_evap_agreement[, area_fraction := sum_area_agreement/sum(area_agreement), .(evap_quant_v2)]
+
+joint_agreement <- unique(joint_evap_agreement[,.(evap_quant_v2, area_fraction, joint_agreement)])
+joint_agreement <- joint_agreement[complete.cases(joint_agreement)]
+
 joint_agreement[, x_base := as.numeric(evap_quant_v2)]
-joint_agreement[, x_base := x_base + unname(gradient_bar_offsets[as.character(joint_agreement)])]
+joint_agreement[joint_agreement == "Both higher", x_base := x_base-0.09]
+joint_agreement[joint_agreement == "Both lower", x_base := x_base-0.18]
+joint_agreement[joint_agreement == "Magnitude higher", x_base := x_base+0.09]
+joint_agreement[joint_agreement == "Distribution higher", x_base := x_base+0.18]
 
 a_bottom <- ggplot(joint_agreement)+
-  geom_col(aes(x = x_base, y = area_fraction, fill = joint_agreement),
-           width = gradient_bar_width)+
+  geom_col(aes(x = x_base, y = area_fraction, fill = joint_agreement))+
   scale_fill_manual(values = color_joint_agreement_short,
                     limits = joint_levels_short,
                     breaks = joint_levels_short,
@@ -398,18 +631,42 @@ a_bottom <- ggplot(joint_agreement)+
   ) +
   labs(
     x = "Evapotranspiration quantiles",
-    y = "Area fraction (%)",
+    y = "Area fraction [%]",
   ) +
   theme_fig3
 
 ## Elevation ----
-joint_agreement <- copy(context$elevation_gradient)
+joint_evap_agreement <- dataset_agreement_grid_wise[, .(area_agreement = sum(area)), .(elev_class, rel_dataset_agreement, dist_dataset_agreement)]
+joint_evap_agreement[rel_dataset_agreement %in% c("Low", "Below average")
+                     & dist_dataset_agreement %in% c("Low", "Below average"),
+                     joint_agreement := "Both lower",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("High", "Above average")
+                     & dist_dataset_agreement %in% c("High", "Above average"),
+                     joint_agreement := "Both higher",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("High", "Above average")
+                     & dist_dataset_agreement %in% c("Low", "Below average"),
+                     joint_agreement := "Magnitude higher",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("Low", "Below average")
+                     & dist_dataset_agreement %in% c("High", "Above average"),
+                     joint_agreement := "Distribution higher",]
+
+joint_evap_agreement[, sum_area_agreement := sum(area_agreement), .(elev_class, joint_agreement)]
+joint_evap_agreement[, area_fraction := sum_area_agreement/sum(area_agreement), .(elev_class)]
+
+joint_agreement <- unique(joint_evap_agreement[,.(elev_class, area_fraction, joint_agreement)])
+joint_agreement <- joint_agreement[complete.cases(joint_agreement)]
+
 joint_agreement[, x_base := as.numeric(elev_class)]
-joint_agreement[, x_base := x_base + unname(gradient_bar_offsets[as.character(joint_agreement)])]
+joint_agreement[joint_agreement == "Both higher", x_base := x_base-0.09]
+joint_agreement[joint_agreement == "Both lower", x_base := x_base-0.18]
+joint_agreement[joint_agreement == "Magnitude higher", x_base := x_base+0.09]
+joint_agreement[joint_agreement == "Distribution higher", x_base := x_base+0.18]
 
 b_bottom <- ggplot(joint_agreement)+
-  geom_col(aes(x = x_base, y = area_fraction, fill = joint_agreement),
-           width = gradient_bar_width)+
+  geom_col(aes(x = x_base, y = area_fraction, fill = joint_agreement))+
   scale_fill_manual(values = color_joint_agreement_short,
                     limits = joint_levels_short,
                     breaks = joint_levels_short,
@@ -426,20 +683,43 @@ b_bottom <- ggplot(joint_agreement)+
     expand = c(0, 0)
   ) +
   labs(
-    x = "Elevation classes (m)",
-    y = "Area fraction (%)",
+    x = "Elevation classes [m]",
+    y = "Area fraction [%]",
   ) +
   theme_fig3 +
   theme(axis.text.x = element_text(angle = 25, vjust = 1, hjust = 1))
 
 ## Latitude ----
-joint_agreement <- copy(context$latitude_gradient)
+joint_evap_agreement <- dataset_agreement_grid_wise[, .(area_agreement = sum(area)), .(lat_classes, rel_dataset_agreement, dist_dataset_agreement)]
+joint_evap_agreement[rel_dataset_agreement %in% c("Low", "Below average")
+                     & dist_dataset_agreement %in% c("Low", "Below average"),
+                     joint_agreement := "Both lower",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("High", "Above average")
+                     & dist_dataset_agreement %in% c("High", "Above average"),
+                     joint_agreement := "Both higher",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("High", "Above average")
+                     & dist_dataset_agreement %in% c("Low", "Below average"),
+                     joint_agreement := "Magnitude higher",]
+
+joint_evap_agreement[rel_dataset_agreement %in% c("Low", "Below average")
+                     & dist_dataset_agreement %in% c("High", "Above average"),
+                     joint_agreement := "Distribution higher",]
+joint_evap_agreement[, sum_area_agreement := sum(area_agreement), .(lat_classes, joint_agreement)]
+joint_evap_agreement[, area_fraction := sum_area_agreement/sum(area_agreement), .(lat_classes)]
+
+joint_agreement <- unique(joint_evap_agreement[,.(lat_classes, area_fraction, joint_agreement)])
+joint_agreement <- joint_agreement[complete.cases(joint_agreement)]
+
 joint_agreement[, x_base := as.numeric(lat_classes)]
-joint_agreement[, x_base := x_base + unname(gradient_bar_offsets[as.character(joint_agreement)])]
+joint_agreement[joint_agreement == "Both higher", x_base := x_base-0.09]
+joint_agreement[joint_agreement == "Both lower", x_base := x_base-0.18]
+joint_agreement[joint_agreement == "Magnitude higher", x_base := x_base+0.09]
+joint_agreement[joint_agreement == "Distribution higher", x_base := x_base+0.18]
 
 c_bottom <- ggplot(joint_agreement)+
-  geom_col(aes(x = x_base, y = area_fraction, fill = joint_agreement),
-           width = gradient_bar_width)+
+  geom_col(aes(x = x_base, y = area_fraction, fill = joint_agreement))+
   scale_fill_manual(values = color_joint_agreement_short,
                     limits = joint_levels_short,
                     breaks = joint_levels_short,
@@ -456,46 +736,49 @@ c_bottom <- ggplot(joint_agreement)+
     expand = c(0, 0)
   ) +
   labs(
-    x = expression("Latitude classes (" * degree * ")"),
-    y = "Area fraction (%)",
+    x = "Latitude classes [°]",
+    y = "Area fraction [%]",
   ) +
   theme_fig3
 
 # Figure styling ----
 panel_theme <- theme(
-  plot.title = element_text(size = 11 * manuscript_font_scale, face = "bold", hjust = 0),
+  plot.title = element_text(size = 11, face = "bold", hjust = 0),
   plot.title.position = "plot",
-  plot.subtitle = element_text(size = 9 * manuscript_font_scale, colour = "gray40"),
+  plot.subtitle = element_text(size = 9, colour = "gray40"),
   plot.margin = margin(6, 8, 6, 8)
 )
 
 fig_a <- fig_a + labs(title = "a  Magnitude agreement") + panel_theme
 fig_b <- fig_b + labs(title = "b  Distribution agreement") + panel_theme
 fig_c <- fig_c +
-  labs(title = "c  Joint magnitude and distribution agreement") +
+  labs(title = "c  Joint magnitude and distribution agreement",
+       subtitle = paste(
+         "Higher: high and above average;",
+         "lower: low and below average"
+       )) +
   panel_theme
 
 fig_fingerprints <- fig_fingerprints +
   labs(title = "d  Environmental fingerprints",
-       subtitle = "Area fraction (%)", y = NULL) +
+       subtitle = "Area within each environment (%)", y = NULL) +
   panel_theme +
   theme(
     panel.border = element_blank(),
     panel.grid = element_blank(),
     axis.ticks = element_blank(),
-    axis.text.x = element_text(size = 9 * manuscript_font_scale, colour = "gray25"),
-    axis.text.y = element_text(size = 9 * manuscript_font_scale, colour = "gray25")
+    axis.text.x = element_text(size = 9, colour = "gray25"),
+    axis.text.y = element_text(size = 9, colour = "gray25")
   )
 
 gradient_theme <- panel_theme + theme(
-  plot.title.position = "panel",
   panel.border = element_blank(),
   panel.grid.major.x = element_blank(),
   panel.grid.major.y = element_line(colour = "gray90", linewidth = 0.25),
   panel.grid.minor = element_blank(),
   axis.line = element_line(colour = "gray55", linewidth = 0.25),
-  axis.text = element_text(size = 9 * manuscript_font_scale, colour = "gray25"),
-  axis.title = element_text(size = 9 * manuscript_font_scale),
+  axis.text = element_text(size = 9, colour = "gray25"),
+  axis.title = element_text(size = 9),
   legend.position = "none"
 )
 
@@ -520,15 +803,15 @@ bar_joint <- bar_joint +
   scale_x_discrete(limits = rev(joint_key_order)) +
   scale_y_continuous(breaks = seq(0, 15, 5),
                      expand = expansion(mult = c(0, 0.12))) +
-  labs(title = "Area fraction (%)") +
+  labs(title = "Global area (%)", caption = "Grey: other combinations") +
   panel_theme +
   theme(
     panel.border = element_blank(),
     axis.line = element_blank(),
     axis.ticks = element_blank(),
-    axis.text = element_text(size = 8 * manuscript_font_scale, colour = "gray25"),
-    plot.title = element_text(size = 10 * manuscript_font_scale, face = "bold"),
-    plot.caption = element_text(size = 8 * manuscript_font_scale, colour = "gray40", hjust = 0)
+    axis.text = element_text(size = 8, colour = "gray25"),
+    plot.title = element_text(size = 10, face = "bold"),
+    plot.caption = element_text(size = 8, colour = "gray40", hjust = 0)
   )
 
 # Figure assembly ----
@@ -537,7 +820,7 @@ common_legend <- get_legend(
     theme(
       legend.position = "right",
       legend.title = element_blank(),
-      legend.text = element_text(size = 9 * manuscript_font_scale),
+      legend.text = element_text(size = 9),
       legend.key.height = unit(0.45, "cm"),
       legend.key.width = unit(0.35, "cm"),
       legend.margin = margin(0, 4, 0, 0)
@@ -570,11 +853,11 @@ fig2_environments <- ggarrange(
   ncol = 2, widths = c(1, 1.3), align = "h"
 )
 
-# Give the two individual-agreement maps a little more height.
+# The full-width map needs about twice the height of either top-row map.
 fig2 <- ggarrange(
   fig2_top, fig2_joint, fig2_environments,
   nrow = 3, ncol = 1,
-  heights = c(1.2, 1.9, 2.15)
+  heights = c(1, 1.9, 2.15)
 )
 save_manuscript_figure(fig2, file.path(paths$main, "fig2_agreement_environments"),
                        c(figure_widths, figure_height))

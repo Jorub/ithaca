@@ -4,7 +4,7 @@ library(sf)
 library(ggplot2)
 library(ggpubr)
 
-source("source/partition_evap_analysis.R")
+source("source/partition_evap.R")
 source("source/partition_evap_graphics.R")
 source("projects/partition_evap/figures_manuscript/source/manuscript_io.R", local = TRUE)
 
@@ -16,7 +16,7 @@ show_values <- TRUE
 large_difference_threshold <- 0.20
 
 # Data ----
-# First run analysis/18_basin_pair_summaries.R for the selected basins.
+# First run 11g_basin_product_pair_comparison.R for the selected basins.
 pair_summary <- as.data.table(readRDS(paste0(
   PATH_SAVE_PARTITION_EVAP, "basin_product_pair_summary.rds"
 )))
@@ -38,8 +38,13 @@ stopifnot(length(wb_tolerance) == 1, is.finite(wb_tolerance))
 if (!"large_difference_fraction" %in% names(pair_summary) ||
     !isTRUE(all.equal(attr(pair_summary, "large_difference_threshold"),
                      large_difference_threshold))) {
-  stop("Rerun analysis/18_basin_pair_summaries.R to calculate area with pairwise difference >20%.")
+  stop("Rerun 11g to calculate area with pairwise difference >20%.")
 }
+# Compare basin means on the same spatial support and period used for C.
+pair_summary[, aggregated_sym_rel_diff := fifelse(
+  is.finite(net_difference) & is.finite(pair_mean_et) & pair_mean_et > 0,
+  net_difference / pair_mean_et, NA_real_
+)]
 # Use the same difference scale for both panels and across all plotted basins.
 difference_limit <- max(c(0.20, pair_summary[
   ma_basin %in% case_basin_ids, c(aggregated_sym_rel_diff, median_sym_rel_diff)
@@ -52,7 +57,9 @@ for (basin_id in case_basin_ids) {
   setorder(status, -retained, dataset_type, dataset)
   dataset_order <- status$dataset
   retained_products <- status[retained == TRUE, dataset]
-  dataset_labels <- setNames(status$dataset, status$dataset)
+  dataset_labels <- setNames(
+    paste0(status$dataset, fifelse(status$retained, " *", "")), status$dataset
+  )
   pairs <- pair_summary[ma_basin == basin_id, .(
     dataset.x, dataset.y, aggregated_sym_rel_diff, median_sym_rel_diff,
     large_difference_fraction, compensation
@@ -86,10 +93,10 @@ for (basin_id in case_basin_ids) {
 
   pair_theme <- theme_fig5 + theme(
     panel.grid = element_blank(), legend.position = "bottom",
-    axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 8 * manuscript_font_scale),
-    axis.text.y = element_text(size = 8 * manuscript_font_scale),
-    legend.title = element_text(size = 9 * manuscript_font_scale), legend.text = element_text(size = 8 * manuscript_font_scale),
-    plot.title = element_text(size = 11 * manuscript_font_scale, face = "bold")
+    axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, size = 8),
+    axis.text.y = element_text(size = 8),
+    legend.title = element_text(size = 9), legend.text = element_text(size = 8),
+    plot.title = element_text(size = 11, face = "bold")
   )
 
   fig_aggregated <- ggplot(off_diagonal, aes(dataset.x, dataset.y)) +
@@ -158,19 +165,24 @@ for (basin_id in case_basin_ids) {
     pair_theme
   if (show_values) {
     fig_aggregated <- fig_aggregated +
-      geom_text(aes(label = aggregated_label), size = 2.2 * manuscript_font_scale)
+      geom_text(aes(label = aggregated_label), size = 2.2)
     fig_difference <- fig_difference +
-      geom_text(aes(label = difference_label), size = 2.2 * manuscript_font_scale)
-    fig_area <- fig_area + geom_text(aes(label = area_label), size = 2.2 * manuscript_font_scale)
+      geom_text(aes(label = difference_label), size = 2.2)
+    fig_area <- fig_area + geom_text(aes(label = area_label), size = 2.2)
     fig_compensation <- fig_compensation +
-      geom_text(aes(label = compensation_label), size = 2.2 * manuscript_font_scale)
+      geom_text(aes(label = compensation_label), size = 2.2)
   }
   fig_pairs <- ggarrange(fig_aggregated, fig_difference, fig_area, fig_compensation,
                          ncol = 2, nrow = 2, align = "hv")
   fig_pairs <- annotate_figure(
     fig_pairs,
-    top = text_grob(paste0(first(status$basin_name), " (", basin_id, ")"),
-                    size = 12 * manuscript_font_scale, face = "bold")
+    top = text_grob(paste0(first(status$basin_name), " (", basin_id, ") — ",
+                            length(retained_products), " products retained"),
+                    size = 12, face = "bold"),
+    bottom = text_grob(paste0(
+      "* Product within ±", 100 * wb_tolerance,
+      "% of water balance. Outlines: both products retained. Grey: unavailable or undefined."
+    ), size = 9)
   )
 
   # Save the complete SI series; main examples are selected separately.

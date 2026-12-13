@@ -1,6 +1,5 @@
 # Reads and subsets data as netcdf files for the specified period.
-source('source/partition_evap.R')
-source('database/07_dataset_fnames_evap.R')
+source('source/main.R')
 source('source/geo_functions.R')
 source('projects/partition_evap/00_initialize.R')
 

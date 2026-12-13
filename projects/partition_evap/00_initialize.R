@@ -1,23 +1,37 @@
-# Create the configured input and output folder structure --------------------
-# Both runners load their configuration before sourcing this script.
-# Direct execution sets up the original data folders from the shared configuration.
-if (!exists("PARTITION_EVAP_BASE_PATHS", inherits = TRUE)) {
-  source("source/partition_evap.R")
+# Creates project paths -----
+RUN_LOCATION <- Sys.getenv("ITHACA_RUN_LOCATION")
+if (!nzchar(RUN_LOCATION)) {
+  RUN_LOCATION <- if (dir.exists(path.expand("~/shared"))) "server" else "local"
 }
 
-folders <- unique(c(unname(PARTITION_EVAP_BASE_PATHS),
-  file.path(PARTITION_EVAP_BASE_PATHS[["PATH_SAVE_PARTITION_EVAP"]], "datasets_rds"),
-  PATH_SAVE_PARTITION_EVAP, PATH_SAVE_PARTITION_EVAP_FIGURES, PATH_SAVE_PARTITION_EVAP_TABLES,
-  file.path(PATH_SAVE_PARTITION_EVAP_FIGURES, "manuscript", c("main", "si", "data", "online"))))
-for (folder in folders) {
-  dir.create(folder, recursive = TRUE, showWarnings = FALSE)
-  if (!dir.exists(folder)) stop("Could not create project folder: ", folder)
-}
+switch(
+  RUN_LOCATION,
+  local = source("source/running_local.R"),
+  server = {
+    source("source/main.R")
+    source("database/07_dataset_fnames_evap.R")
 
-# Preserve existing legacy path files. New files always describe the original
-# data folders, even when called with the remapped analysis output paths.
-legacy_path_file <- file.path(PARTITION_EVAP_BASE_PATHS[["PATH_SAVE_PARTITION_EVAP"]], "paths.Rdata")
-if (!file.exists(legacy_path_file)) {
-  save(list = names(PARTITION_EVAP_BASE_PATHS), file = legacy_path_file,
-    envir = list2env(as.list(PARTITION_EVAP_BASE_PATHS), parent = emptyenv()))
-}
+    ## Paths
+    ### Output
+    PATH_SAVE_PARTITION_EVAP <- paste0(PATH_SAVE, "/partition_evap/")
+    PATH_SAVE_PARTITION_EVAP_RAW <- paste0(PATH_SAVE, "/partition_evap/raw/")
+    PATH_SAVE_PARTITION_EVAP_SPATIAL <- paste0(PATH_SAVE, "/partition_evap/spatial/")
+    PATH_SAVE_PARTITION_EVAP_FIGURES <- paste0(PATH_SAVE, "/partition_evap/figures/")
+    PATH_SAVE_PARTITION_EVAP_TABLES <- paste0(PATH_SAVE, "/partition_evap/tables/")
+
+    dir.create(PATH_SAVE_PARTITION_EVAP, showWarnings = FALSE)
+    dir.create(PATH_SAVE_PARTITION_EVAP_RAW, showWarnings = FALSE)
+    dir.create(PATH_SAVE_PARTITION_EVAP_SPATIAL, showWarnings = FALSE)
+    dir.create(PATH_SAVE_PARTITION_EVAP_FIGURES, showWarnings = FALSE)
+    dir.create(PATH_SAVE_PARTITION_EVAP_TABLES, showWarnings = FALSE)
+
+    save(PATH_SAVE_PARTITION_EVAP,
+         PATH_SAVE_PARTITION_EVAP_RAW,
+         PATH_SAVE_PARTITION_EVAP_SPATIAL,
+         PATH_SAVE_PARTITION_EVAP_FIGURES,
+         PATH_SAVE_PARTITION_EVAP_TABLES,
+         file = paste0(PATH_SAVE_PARTITION_EVAP, "paths.Rdata"))
+  },
+  stop("Unknown run location: ", RUN_LOCATION,
+       ". Use 'local' or 'server'.")
+)

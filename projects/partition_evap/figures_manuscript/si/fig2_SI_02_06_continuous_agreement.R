@@ -6,7 +6,7 @@ library(raster)
 library(ggplot2)
 library(ggpubr)
 
-source("source/partition_evap_analysis.R")
+source("source/partition_evap.R")
 source("source/partition_evap_graphics.R")
 source("projects/partition_evap/figures_manuscript/source/manuscript_io.R", local = TRUE)
 
@@ -15,7 +15,6 @@ source("source/graphics.R", local = TRUE)
 
 # Configuration ----
 paths <- manuscript_paths()
-continuous <- readRDS(file.path(PATH_SAVE_PARTITION_EVAP, "continuous_agreement_summaries.rds"))
 stems <- c(mean_et = "fig2_SI_02_mean_et", iqr = "fig2_SI_03_iqr",
            siqr = "fig2_SI_04_siqr", match_ratio = "fig2_SI_05_match_ratio",
            iqr_mean_relationship = "fig2_SI_06_iqr_mean_relationship")
@@ -27,15 +26,16 @@ dataset_agreement_grid_wise <- readRDS(paste0(PATH_SAVE_PARTITION_EVAP, "dataset
 ## Continuous maps ----
 
 ### IQR ----
-p5 <- continuous$quantiles$quant_range[1]
-p50 <- continuous$quantiles$quant_range[2]
-p95 <- continuous$quantiles$quant_range[3]
+p5 <- quantile(dataset_agreement_grid_wise$quant_range, 0.05, na.rm = TRUE)
+p50 <- quantile(dataset_agreement_grid_wise$quant_range, 0.50, na.rm = TRUE)
+p95 <- quantile(dataset_agreement_grid_wise$quant_range, 0.95, na.rm = TRUE)
 
 break_vals <- c(p5, 50, p50, 150, 200, p95)
-leg_labels <- c(paste0("\u2264", round(p5)), "50",
+leg_labels <- c(paste0("≤", round(p5)), "50",
                 paste0(round(p50), " Median"),
-                "150", "200", paste0("\u2265", round(p95)))
+                "150", "200", paste0("≥", round(p95)))
 
+leg_labels
 col_gradient_values <- c(0, (p50 - p5) / (p95 - p5), 1)
 
 leg_iqr <- arrow_colourbar_vertical(
@@ -73,22 +73,25 @@ fig_IQR <- ggplot(dataset_agreement_grid_wise) +
        title = expression(paste('Inter-quartile range [mm yr'^-1,']'))
        ) +
   scale_y_continuous(breaks = seq(-60, 60, 30)) +
+  geom_sf_text(data = labs_y, aes(label = label), color = "gray20", size = 3) +
+  geom_sf_text(data = labs_x, aes(label = label), color = "gray20", size = 3) +
   coord_sf(ylim = c(-70, 90), expand = F)+
   theme_map
 
 fig_IQR
-fig_SI_IQR_leg <- ggarrange(fig_IQR, leg_iqr, widths = c(0.75, 0.25))
+fig_SI_IQR_leg <- ggarrange(fig_IQR, leg_iqr, widths = c(0.85, 0.15))
 
 ### mean ET ----
-p5 <- continuous$quantiles$ens_mean_mean[1]
-p50 <- continuous$quantiles$ens_mean_mean[2]
-p95 <- continuous$quantiles$ens_mean_mean[3]
+p5 <- quantile(dataset_agreement_grid_wise$ens_mean_mean, 0.05, na.rm = TRUE)
+p50 <- quantile(dataset_agreement_grid_wise$ens_mean_mean, 0.50, na.rm = TRUE)
+p95 <- quantile(dataset_agreement_grid_wise$ens_mean_mean, 0.95, na.rm = TRUE)
 
 break_vals <- c(p5, 200, p50, 600, 800, 1000, p95)
-leg_labels <- c(paste0("\u2264", round(p5)), "200",
+leg_labels <- c(paste0("≤", round(p5)), "200",
                 paste0(round(p50), " Median"),
-                "600", "800", "1000", paste0("\u2265", round(p95)))
+                "600", "800", "1000", paste0("≥", round(p95)))
 
+leg_labels
 col_gradient_values <- c(0, (p50 - p5) / (p95 - p5), 1)
 
 leg_mean <- arrow_colourbar_vertical(
@@ -126,24 +129,27 @@ fig_mean <- ggplot(dataset_agreement_grid_wise) +
        title = expression(paste('Long-term ensemble mean (2000-2019) [mm yr'^-1,']'))
   ) +
   scale_y_continuous(breaks = seq(-60, 60, 30)) +
+  geom_sf_text(data = labs_y, aes(label = label), color = "gray20", size = 3) +
+  geom_sf_text(data = labs_x, aes(label = label), color = "gray20", size = 3) +
   coord_sf(ylim = c(-70, 90), expand = F)+
   theme_map
 
 fig_mean
-fig_SI_mean_leg <- ggarrange(fig_mean, leg_mean, widths = c(0.75, 0.25))
+fig_SI_mean_leg <- ggarrange(fig_mean, leg_mean, widths = c(0.85, 0.15))
 
 ### sIQR ----
 
-p5 <- continuous$quantiles$std_quant_range[1]
-p50 <- continuous$quantiles$std_quant_range[2]
-p95 <- continuous$quantiles$std_quant_range[3]
+p5 <- quantile(dataset_agreement_grid_wise$std_quant_range, 0.05, na.rm = TRUE)
+p50 <- quantile(dataset_agreement_grid_wise$std_quant_range, 0.50, na.rm = TRUE)
+p95 <- quantile(dataset_agreement_grid_wise$std_quant_range, 0.95, na.rm = TRUE)
 
 break_vals <- c(p5, p50, 0.4, 0.5, 0.6, p95)
 
-leg_labels <- c(paste0("\u2264", round(p5,2)),
+leg_labels <- c(paste0("≤", round(p5,2)),
                 paste0(round(p50,2), " Median"),
-                "0.40", "0.50", "0.60", paste0("\u2265", round(p95,2)))
+                "0.40", "0.50", "0.60", paste0("≥", round(p95,2)))
 
+leg_labels
 col_gradient_values <- c(0, (p50 - p5) / (p95 - p5), 1)
 
 leg_siqr <- arrow_colourbar_vertical(
@@ -182,23 +188,27 @@ fig_sIQR <- ggplot(dataset_agreement_grid_wise) +
        title = expression(paste('Standardized inter-quartile range [-]'))
   ) +
   scale_y_continuous(breaks = seq(-60, 60, 30)) +
+  geom_sf_text(data = labs_y, aes(label = label), color = "gray20", size = 3) +
+  geom_sf_text(data = labs_x, aes(label = label), color = "gray20", size = 3) +
   coord_sf(ylim = c(-70, 90), expand = F)+
   theme_map
 
-fig_SI_sIQR_leg <- ggarrange(fig_sIQR, leg_siqr, widths = c(0.75, 0.25))
+fig_SI_sIQR_leg <- ggarrange(fig_sIQR, leg_siqr, widths = c(0.85, 0.15))
 
 ### match ratio ----
 
-p5 <- continuous$quantiles$match_ratio[1]
-p50 <- continuous$quantiles$match_ratio[2]
-p95 <- continuous$quantiles$match_ratio[3]
+p5 <- quantile(dataset_agreement_grid_wise$match_ratio, 0.05, na.rm = TRUE)
+p50 <- quantile(dataset_agreement_grid_wise$match_ratio, 0.50, na.rm = TRUE)
+p95 <- quantile(dataset_agreement_grid_wise$match_ratio, 0.95, na.rm = TRUE)
 
+dataset_agreement_grid_wise[, summary(match_ratio)]
 break_vals <- c(p5, p50, 0.30, 0.40, p95)
 
-leg_labels <- c(paste0("\u2264", round(p5,2)),
+leg_labels <- c(paste0("≤", round(p5,2)),
                 paste0(round(p50,2), " Median"),
-                "0.30", "0.40", paste0("\u2265", round(p95,2)))
+                "0.30", "0.40", paste0("≥", round(p95,2)))
 
+leg_labels
 col_gradient_values <- c(0, (p50 - p5) / (p95 - p5), 1)
 
 leg_match <- arrow_colourbar_vertical(
@@ -215,6 +225,7 @@ leg_match <- arrow_colourbar_vertical(
   tick_length = 0.06
 )
 
+leg_match
 
 fig_match <- ggplot(dataset_agreement_grid_wise) +
   geom_tile(aes(fill = match_ratio, x = lon, y = lat)) +
@@ -236,15 +247,20 @@ fig_match <- ggplot(dataset_agreement_grid_wise) +
        title = expression(paste('KS-test based match ratio [-]'))
   ) +
   scale_y_continuous(breaks = seq(-60, 60, 30)) +
+  geom_sf_text(data = labs_y, aes(label = label), color = "gray20", size = 3) +
+  geom_sf_text(data = labs_x, aes(label = label), color = "gray20", size = 3) +
   coord_sf(ylim = c(-70, 90), expand = F)+
   theme_map
 
-fig_SI_match_leg <- ggarrange(fig_match, leg_match, widths = c(0.75, 0.25))
+fig_SI_match_leg <- ggarrange(fig_match, leg_match, widths = c(0.85, 0.15))
 
 ## IQR over ensemble mean
 
-model_slope <- continuous$iqr_mean_model$slope
-model_r2 <- continuous$iqr_mean_model$r_squared
+lm_model <- lm(quant_range ~ ens_mean_mean+0 , data = dataset_agreement_grid_wise)
+summary(lm_model)
+
+model_slope <- lm_model$coefficients
+model_r2 <- summary(lm_model)$r.squared
 
 eq_label <- paste0(
   "hat(IQR)[ET] == ", round(model_slope, 2),
@@ -273,12 +289,9 @@ fig_SI_IQR_mean_dependence <- ggplot(dataset_agreement_grid_wise,
     parse = TRUE,
     hjust = 1.05,
     vjust = 1.2,
-    size = 7 * manuscript_font_scale
+    size = 4
   ) +
-  theme_fig1 + theme(
-    axis.title = element_text(size = 22 * manuscript_font_scale),
-    axis.text = element_text(size = 20 * manuscript_font_scale)
-  )
+  theme_fig1
 
 panels <- list(mean_et = fig_SI_mean_leg, iqr = fig_SI_IQR_leg,
      siqr = fig_SI_sIQR_leg, match_ratio = fig_SI_match_leg,

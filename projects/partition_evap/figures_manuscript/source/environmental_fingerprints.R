@@ -1,23 +1,4 @@
-# Two-sample KS p-values with a floating-point boundary correction ----
-# R 4.3.2 can accumulate D = 1 + machine-scale roundoff and return NA.
-# Retain stats::ks.test and its exact/asymptotic choice; only reevaluate this
-# out-of-domain boundary at D = 1 using the same Smirnov distribution.
-ks_pair_pvalue <- function(x, y) {
-  result <- ks.test(x, y)
-  if (!is.finite(result$p.value) && is.finite(result$statistic) &&
-      result$statistic > 1 && result$statistic <= 1 + 100 * .Machine$double.eps) {
-    x <- x[!is.na(x)]
-    y <- y[!is.na(y)]
-    result$p.value <- stats::psmirnov(1, sizes = c(length(x), length(y)),
-      z = c(x, y), exact = result$exact, lower.tail = FALSE)
-  }
-  if (!is.finite(result$p.value) || result$p.value < 0 || result$p.value > 1) {
-    stop("Non-finite or invalid KS p-value; inspect the paired annual samples.")
-  }
-  result$p.value
-}
-
-# Order environmental fingerprints by dominant joint agreement ---------------
+# SI helpfer function for SI for figure 4 ----
 
 make_environment_order <- function(joint_evap_agreement, group_name) {
 

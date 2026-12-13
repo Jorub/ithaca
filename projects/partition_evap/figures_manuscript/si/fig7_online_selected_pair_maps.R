@@ -4,14 +4,14 @@ library(sf)
 library(ggplot2)
 library(ggpubr)
 
-source("source/partition_evap_analysis.R")
+source("source/partition_evap.R")
 source("source/partition_evap_graphics.R")
 source("projects/partition_evap/figures_manuscript/source/manuscript_io.R", local = TRUE)
 
 # Configuration ----
 paths <- manuscript_paths()
 case_basin_ids <- character(0)
-excluded_example_products <- EXCLUDED_DATASETS
+excluded_example_products <- "etmonitor"
 
 # Map settings ----
 cell_size <- 0.25
@@ -36,8 +36,8 @@ relative_cols <- setNames(c(
   "#F2F2F2", "#BDD7E7", "#6BAED6", "#3182BD", "#08519C", "#08306B"
 ), relative_labels)
 
-inputs <- readRDS(file.path(PATH_SAVE_PARTITION_EVAP, "basin_pair_map_inputs.rds"))
-selected_pairs <- copy(inputs$gallery_pairs)
+selected_pairs <- as.data.table(readRDS(file.path(PATH_SAVE_PARTITION_EVAP,
+                                                   "basin_compensating_pairs_by_gap.rds")))
 selected_pairs[, ma_basin := as.character(ma_basin)]
 selected_pairs <- selected_pairs[!dataset.x %in% excluded_example_products &
                                   !dataset.y %in% excluded_example_products]
@@ -47,7 +47,43 @@ stopifnot(all(selected_pairs$both_retained %in% TRUE))
 if (!nrow(selected_pairs)) {
   message("No selected product pairs to plot.")
 } else {
-  pair_grid <- inputs$pair_grid
+  # Load the global pairwise file once, selecting only the required cells/pairs.
+  agreement_grid <- as.data.table(readRDS(paste0(
+    PATH_SAVE_PARTITION_EVAP, "dataset_agreement_grid_wise.rds"
+  )))
+  agreement_grid[, ma_basin := as.character(ma_basin)]
+  grid_lookup <- agreement_grid[
+    ma_basin %in% selected_pairs$ma_basin & is.finite(area) & area > 0,
+    .(lon, lat, ma_basin)
+  ]
+  stopifnot(!anyDuplicated(grid_lookup[, .(lon, lat)]))
+  query_grid <- merge(
+    grid_lookup, selected_pairs[, .(ma_basin, dataset.x, dataset.y)],
+    by = "ma_basin", allow.cartesian = TRUE
+  )
+  diff_pp <- as.data.table(readRDS(paste0(
+    PATH_SAVE_PARTITION_EVAP, "product_pair_difference_gridwise.rds"
+  )))
+  if (!identical(attr(diff_pp, "sym_rel_diff_definition"), "cellwise_pair_mean") ||
+      !all(c("evap_mean.x", "evap_mean.y") %in% names(diff_pp))) {
+    stop("Regenerate product_pair_difference_gridwise.rds with the current 07f script.")
+  }
+  pair_grid <- diff_pp[
+    query_grid, on = .(lon, lat, dataset.x, dataset.y), nomatch = 0,
+    .(ma_basin = i.ma_basin, lon, lat, dataset.x, dataset.y,
+      evap_mean.x, evap_mean.y, et_delta, abs_et_delta, pair_mean_et, sym_rel_diff)
+  ]
+  rm(diff_pp, query_grid, agreement_grid)
+  pair_grid <- pair_grid[
+    is.finite(evap_mean.x) & is.finite(evap_mean.y) &
+      is.finite(et_delta) & is.finite(abs_et_delta) & is.finite(pair_mean_et)
+  ]
+  stopifnot(!anyDuplicated(pair_grid[
+    , .(ma_basin, lon, lat, dataset.x, dataset.y)
+  ]))
+  mapped_pairs <- unique(pair_grid[, .(ma_basin, dataset.x, dataset.y)])
+  stopifnot(nrow(mapped_pairs) == nrow(selected_pairs))
+
   basins <- readRDS(file.path(PATH_SAVE_PARTITION_EVAP, "ma_basins_spatial.rds"))
   basins <- st_transform(basins, 4326)
   basins$BasinID <- as.character(basins$BasinID)
@@ -86,7 +122,7 @@ if (!nrow(selected_pairs)) {
       plot <- ggplot() +
         geom_tile(data = pair, aes(lon, lat, fill = value),
           width = cell_size, height = cell_size) +
-        geom_sf(data = basin, fill = NA, colour = "gray20", linewidth = .04) +
+        geom_sf(data = basin, fill = NA, colour = "gray20", linewidth = .4) +
         coord_sf(xlim = x_limits, ylim = y_limits, expand = FALSE) +
         scale_fill_manual(values = colours, drop = TRUE, na.translate = FALSE,
           na.value = "gray85", name = legend_title,
@@ -98,9 +134,9 @@ if (!nrow(selected_pairs)) {
             100 * pair_info$aggregated_sym_rel_diff, 100 * pair_info$median_sym_rel_diff,
             100 * pair_info$large_difference_fraction, 100 * pair_info$compensation)) +
         theme_map_fig5 + theme(legend.position = "bottom",
-          plot.title = element_text(size = 10 * manuscript_font_scale, face = "bold"),
-          plot.subtitle = element_text(size = 8 * manuscript_font_scale), plot.caption = element_text(size = 7 * manuscript_font_scale),
-          legend.title = element_text(size = 9 * manuscript_font_scale), legend.text = element_text(size = 8 * manuscript_font_scale))
+          plot.title = element_text(size = 10, face = "bold"),
+          plot.subtitle = element_text(size = 8), plot.caption = element_text(size = 7),
+          legend.title = element_text(size = 9), legend.text = element_text(size = 8))
       plots[[metric]] <- plot
     }
     figure <- ggarrange(plots$signed, plots$relative, ncol = 2, align = "hv")
