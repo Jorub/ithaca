@@ -4,7 +4,7 @@ library(sf)
 library(ggplot2)
 library(ggpubr)
 
-source("source/partition_evap.R")
+source("source/partition_evap_analysis.R")
 source("source/partition_evap_graphics.R")
 source("projects/partition_evap/figures_manuscript/source/manuscript_io.R", local = TRUE)
 
@@ -15,75 +15,16 @@ figure_size <- c(figure_widths, 25)
 ## data ----
 agreement <- readRDS(paste0(PATH_SAVE_PARTITION_EVAP, "dataset_agreement_grid_wise.rds"))
 figure1_timeseries <- readRDS(paste0(PATH_SAVE_PARTITION_EVAP, "figure1_timeseries.rds"))
-selected_locations <- readRDS(paste0(PATH_SAVE_PARTITION_EVAP, "figure1_selected_locations.rds"))
 
-# Magnitude agreement -----
-agreement_high <- selected_locations[example_label == "M1"]
-agreement_low <- selected_locations[example_label == "M2"]
-
-agreement_merge <- data.table::rbindlist(
-  list(agreement_high, agreement_low),
-  use.names = TRUE,
-  fill = TRUE
-)
-
-agreement_merge <- subset(agreement_merge, select = c("lon", "lat",
-                                                      "rel_dataset_agreement",
-                                                      "std_quant_range", "ens_mean_q25",
-                                                      "ens_mean_mean", "ens_mean_q75",
-                                                      "quant_range"))
-
-# Recover the ensemble median from the example products' temporal means.
-magnitude_product_means <- figure1_timeseries[
-  example_label %in% c("M1", "M2"),
-  .(evap_mean = mean(evap)), .(lon, lat, dataset)
-]
-magnitude_medians <- magnitude_product_means[, .(
-  ens_mean_median = median(evap_mean)
-), .(lon, lat)]
-agreement_merge <- merge(agreement_merge, magnitude_medians,
-                          by = c("lon", "lat"), all.x = TRUE)
-
-agreement_merge[, annotation := sprintf(
-  "IQR = %.0f mm yr\u207B\u00B9\nmedian ET = %.0f mm yr\u207B\u00B9\nsIQR = %.2f",
-  quant_range,
-  ens_mean_median,
-  std_quant_range
-)]
-
-evap_time_high <- figure1_timeseries[example_label == "M1"]
-evap_time_high[, mean_evap_dataset := mean(evap), .(dataset)]
-evap_time_high_sub <- subset(evap_time_high, select = c("lon", "lat", "mean_evap_dataset",
-                                                      "rel_dataset_agreement",
-                                                      "std_quant_range", "ens_mean_q25",
-                                                      "ens_mean_mean", "ens_mean_q75",
-                                                      "quant_range"))
-
-evap_time_low <- figure1_timeseries[example_label == "M2"]
-evap_time_low[, mean_evap_dataset := mean(evap), .(dataset)]
-evap_time_low_sub <- subset(evap_time_low, select = c("lon", "lat", "mean_evap_dataset",
-                                                        "rel_dataset_agreement",
-                                                        "std_quant_range", "ens_mean_q25",
-                                                        "ens_mean_mean", "ens_mean_q75",
-                                                        "quant_range"))
-
-evap_data_a <- merge(evap_time_high_sub, evap_time_low_sub, all = T,
-                     by = c("lon", "lat", "mean_evap_dataset",
-                            "rel_dataset_agreement",
-                            "std_quant_range", "ens_mean_q25",
-                            "ens_mean_mean", "ens_mean_q75",
-                            "quant_range"))
-evap_data_a <- unique(evap_data_a)
-
-evap_data_a[rel_dataset_agreement == "High", location := 1]
-evap_data_a[rel_dataset_agreement == "Low", location := 1.2]
-agreement_merge[rel_dataset_agreement == "High", location := 1]
-agreement_merge[rel_dataset_agreement == "Low", location := 1.2]
-
-evap_data_a[rel_dataset_agreement == "High", location_label := "M1"]
-evap_data_a[rel_dataset_agreement == "Low", location_label := "M2"]
-agreement_merge[rel_dataset_agreement == "High", location_label := "M1"]
-agreement_merge[rel_dataset_agreement == "Low", location_label := "M2"]
+# Prepared example statistics; locations and annual values are unchanged ------
+methods <- readRDS(file.path(PATH_SAVE_PARTITION_EVAP, "methods_example_statistics.rds"))
+agreement_merge <- methods$agreement_merge
+evap_data_a <- methods$evap_data_a
+ks_annotation_low <- methods$ks_annotation_low
+ks_annotation_high <- methods$ks_annotation_high
+ks_panel <- methods$ks_panel
+facet_annotation <- methods$facet_annotation
+match_ratio <- methods$match_ratio
 
 ## panel a ----
 panel_a <- ggplot(evap_data_a)+
@@ -100,13 +41,13 @@ panel_a <- ggplot(evap_data_a)+
     y = 1450,
     label = "IQR == Q[75] - Q[25]",
     parse = TRUE,
-    size = 3.5
+    size = 3.5 * manuscript_font_scale
   )+
   geom_text(data = agreement_merge,
             aes(label = "IQR", color = rel_dataset_agreement,
                 x = location_label,
                 y = ens_mean_mean
-            ), nudge_x = 0.15)+
+            ), nudge_x = 0.15, size = 3.88 * manuscript_font_scale)+
   scale_color_manual(values = color_agreement)+
   labs(
     y = expression("Product mean ET" ~ "(" * mm ~ yr^{-1} * ")"),
@@ -131,7 +72,7 @@ panel_b <- ggplot(evap_mask_sample)+
   geom_text(data = agreement_merge,
              aes(label = c("M1", "M2"), y = quant_range, x = ens_mean_mean,
                  color = rel_dataset_agreement),
-             size = 3, nudge_x = -120)+
+             size = 3 * manuscript_font_scale, nudge_x = -120)+
   scale_color_manual(values = color_agreement)+
   labs(
     y = expression("Interquartile range" ~ "(" * mm ~ yr^{-1} * ")"),
@@ -152,24 +93,24 @@ panel_c <- ggplot(evap_mask_sample)+
   geom_text(data = agreement_merge,
             aes(label = c("M1", "M2"), y = std_quant_range, x = ens_mean_mean,
                 color = rel_dataset_agreement),
-            size = 3, nudge_x = -120)+
+            size = 3 * manuscript_font_scale, nudge_x = -120)+
   geom_text(data = agreement_merge[rel_dataset_agreement == "Low"],
             aes(label = "high sIQR\nlow agreement", color = rel_dataset_agreement,
                 x = ens_mean_mean+250,
-                y = std_quant_range-0.05
-            ))+
+                y = std_quant_range-0.08
+            ), size = 3.88 * manuscript_font_scale)+
   geom_text(data = agreement_merge[rel_dataset_agreement == "High"],
             aes(label = "low sIQR\nhigh agreement", color = rel_dataset_agreement,
                 x = ens_mean_mean-150,
                 y = std_quant_range+0.14
-            ))+
+            ), hjust = 1, size = 3.88 * manuscript_font_scale)+
   annotate(
     "text",
-    x = 1100,
-    y = 0.78,
+    x = 740,
+    y = 0.48,
     label = "sIQR == frac(IQR, median(ET[plain(ensemble)]))",
     parse = TRUE,
-    size = 3.5
+    size = 3.5 * manuscript_font_scale
   )+
   scale_color_manual(values = color_agreement)+
   labs(
@@ -209,7 +150,7 @@ agreement_bands_siqr <- data.frame(
 agreement_band_labels <- transform(
   agreement_bands_siqr,
   y = (ymin + ymax)/2,
-  x = 1.05
+  x = 1.50
 )
 
 panel_d <- ggplot(agreement)+
@@ -230,8 +171,8 @@ panel_d <- ggplot(agreement)+
     data = agreement_band_labels,
     aes(x = x, y = y, label = agreement),
     inherit.aes = FALSE,
-    hjust = 0,
-    size = 3, color = "gray25"
+    hjust = 1,
+    size = 3 * manuscript_font_scale, color = "gray25"
   ) +
   scale_fill_manual(values = color_agreement)+
   labs(
@@ -246,7 +187,7 @@ panel_d <- ggplot(agreement)+
   geom_text(data = agreement_merge,
             aes(label = c("M1", "M2"), x = std_quant_range,
                 y = c(0.05, 0.93)),
-            size = 3, nudge_x = c(0.1))+
+            size = 3 * manuscript_font_scale, nudge_x = c(0.1))+
   geom_hline(yintercept = c(0.1, 0.3, 0.7, 0.9), linewidth = 0.25,
              color = "gray35")+
   coord_cartesian(xlim = c(0, 1.55), expand = F)+
@@ -257,15 +198,13 @@ fig1_row1 <- ggarrange(
   panel_a, panel_b, panel_c, panel_d,
   ncol = 4, nrow = 1,
   labels = c("a", "b", "c", "d"),
-  font.label = list(size = 12, face = "bold"),
+  font.label = list(size = 12 * manuscript_font_scale, face = "bold"),
   align = "hv",
   widths = c(1, 1, 1, 1)
 )
 
 # Distribution agreement -----
 
-agreement_select_high <- selected_locations[example_label == "D1"]
-agreement_select_low <- selected_locations[example_label == "D2"]
 
 time_series_high <- figure1_timeseries[example_label == "D1"]
 time_series_low <- figure1_timeseries[example_label == "D2"]
@@ -297,7 +236,7 @@ panel_e <- ggplot()+
       color = dist_dataset_agreement
     ),
     fill = "white",
-    size = 3
+    size = 3 * manuscript_font_scale
   ) +
   scale_color_manual(values = color_agreement)+
   labs(
@@ -309,72 +248,6 @@ panel_e <- ggplot()+
   theme_fig1
 
 ## panel f ----
-
-x1 <- time_series_low[dataset %in% c("bess"), evap]
-x2 <- time_series_low[dataset %in% c("gldas-vic"), evap]
-
-# KS test
-ks_out <- ks.test(x1, x2)
-
-# ECDF functions
-f1 <- ecdf(x1)
-f2 <- ecdf(x2)
-
-# Evaluate both ECDFs at all observed ET values
-x_all <- sort(unique(c(x1, x2)))
-
-d_all <- abs(f1(x_all) - f2(x_all))
-
-# x-position of maximum vertical distance
-x_D <- x_all[which.max(d_all)]
-
-# ECDF values at that point
-y1_D <- f1(x_D)
-y2_D <- f2(x_D)
-
-D_value <- max(d_all)
-
-ks_annotation_low <- data.table(
-  x = x_D,
-  y = min(y1_D, y2_D),
-  yend = max(y1_D, y2_D),
-  label_y = mean(c(y1_D, y2_D)),
-  D = D_value,
-  p_value = ks_out$p.value
-)
-
-x1 <- time_series_high[dataset %in% c("era5-land"), evap]
-x2 <- time_series_high[dataset %in% c("terraclimate"), evap]
-
-# KS test
-ks_out <- ks.test(x1, x2)
-
-# ECDF functions
-f1 <- ecdf(x1)
-f2 <- ecdf(x2)
-
-# Evaluate both ECDFs at all observed ET values
-x_all <- sort(unique(c(x1, x2)))
-
-d_all <- abs(f1(x_all) - f2(x_all))
-
-# x-position of maximum vertical distance
-x_D <- x_all[which.max(d_all)]
-
-# ECDF values at that point
-y1_D <- f1(x_D)
-y2_D <- f2(x_D)
-
-D_value <- max(d_all)
-
-ks_annotation_high <- data.table(
-  x = x_D,
-  y = min(y1_D, y2_D),
-  yend = max(y1_D, y2_D),
-  label_y = mean(c(y1_D, y2_D)),
-  D = D_value,
-  p_value = ks_out$p.value
-)
 
 panel_f <- ggplot()+
   stat_ecdf(data = time_series_high[dataset %in% c("era5-land", "terraclimate")],
@@ -395,7 +268,7 @@ panel_f <- ggplot()+
     ),
     inherit.aes = FALSE,
     hjust = -0.15,
-    size = 3.3
+    size = 3.3 * manuscript_font_scale
   ) +
   geom_text(
     data = ks_annotation_low,
@@ -406,7 +279,7 @@ panel_f <- ggplot()+
     ),
     inherit.aes = FALSE,
     hjust = -0.15,
-    size = 3.3
+    size = 3.3 * manuscript_font_scale
   ) +
   geom_segment(data = ks_annotation_high,
                aes(x = x, y = y, yend = yend))+
@@ -419,7 +292,7 @@ panel_f <- ggplot()+
     ),
     inherit.aes = FALSE,
     hjust = -0.15,
-    size = 3.3
+    size = 3.3 * manuscript_font_scale
   ) +
   geom_text(
     data = ks_annotation_high,
@@ -430,7 +303,7 @@ panel_f <- ggplot()+
     ),
     inherit.aes = FALSE,
     hjust = -0.15,
-    size = 3.3
+    size = 3.3 * manuscript_font_scale
   ) +
   scale_color_manual(values = match_cols)+
   labs(
@@ -442,28 +315,6 @@ panel_f <- ggplot()+
   theme_fig1
 
 ## panel g ----
-ks_test_gridwise <- readRDS(paste0(PATH_SAVE_PARTITION_EVAP, "ks_test_gridwise.rds"))
-
-ks_high <- merge(agreement_select_high, ks_test_gridwise, by = c("lon", "lat") )
-ks_low <- merge(agreement_select_low, ks_test_gridwise, by = c("lon", "lat") )
-
-ks_panel <- rbind(ks_high, ks_low)
-ks_panel[, matching := KS_test_p > 0.05]
-ks_panel[matching == T, match := "Match"]
-ks_panel[matching == F, match := "No match"]
-ks_panel[dist_dataset_agreement == "High", location := "D1"]
-ks_panel[dist_dataset_agreement == "Low", location := "D2"]
-
-facet_annotation <- ks_panel[
-  ,
-  .(
-    n_matches = sum(matching),
-    n_pairs = .N,
-    match_ratio = mean(matching)
-  ),
-  by = location
-]
-
 facet_annotation[, label := sprintf(
   "%s\n%d / %d matches\n%.0f%%",
   location,
@@ -487,7 +338,7 @@ panel_g <- ggplot(ks_panel, aes(x = dataset.x, y = dataset.y, fill = match))+
     inherit.aes = FALSE,
     hjust = 1.05,
     vjust = -0.1,
-    size = 3,
+    size = 3 * manuscript_font_scale,
     label.size = 0.2,
     fill = "white"
   ) +
@@ -505,28 +356,6 @@ panel_g <- ggplot(ks_panel, aes(x = dataset.x, y = dataset.y, fill = match))+
 thresholds_dist <- readRDS(paste0(PATH_SAVE_PARTITION_EVAP,'thresholds_distribution_agreement.RDS'))
 distribution <- agreement[, .(lon, lat, index = match_ratio)]
 
-match_ratio <- ks_panel[matching == T, .(match_ratio = .N/91), dist_dataset_agreement]
-
-annotation <- data.table(dist_dataset_agreement = c("High",
-                                             "Above average",
-                                             "Average",
-                                             "Below average",
-                                             "Low"),
-                         match_ratio = c(thresholds_dist[6:2]),
-                         yend = c(thresholds_dist[6:2]),
-                         y = c(thresholds_dist[5:1]),
-                         annotation = c("> 90 %",
-                                        "65-90 %",
-                                        "35-65 %",
-                                        "10-35 %",
-                                        "< 10 %"))
-
-annotation[, dist_dataset_agreement := factor(dist_dataset_agreement,
-                                              levels = c("High",
-                               "Above average",
-                               "Average",
-                               "Below average",
-                               "Low"))]
 
 agreement_bands_dist <- data.frame(
   ymin = c(0.00, 0.10, 0.3, 0.7, 0.90),
@@ -542,7 +371,7 @@ agreement_bands_dist <- data.frame(
 agreement_band_labels_dist <- transform(
   agreement_bands_dist,
   y = (ymin + ymax) / 2,
-  x = 0.7   # adjust if needed
+  x = 0.97
 )
 
 panel_h <- ggplot(distribution) +
@@ -572,8 +401,8 @@ panel_h <- ggplot(distribution) +
     data = agreement_band_labels_dist,
     aes(x = x, y = y, label = agreement),
     inherit.aes = FALSE,
-    hjust = 0,
-    size = 3, color = "gray25"
+    hjust = 1,
+    size = 3 * manuscript_font_scale, color = "gray25"
   ) +
   geom_point(data = match_ratio,
              aes(x = match_ratio, y = c(0.98, 0.09)),
@@ -581,7 +410,7 @@ panel_h <- ggplot(distribution) +
   geom_text(data = match_ratio,
             aes(label = c("D1", "D2"), x = match_ratio,
                 y = c(0.94, 0.06)),
-            size = 3, nudge_x = c(0.06, 0.06))+
+            size = 3 * manuscript_font_scale, nudge_x = c(0.06, 0.06))+
   scale_fill_manual(values = color_agreement, drop = FALSE) +
   coord_cartesian(xlim = c(0, 1))+
   labs(
@@ -605,7 +434,7 @@ fig1_row2 <- ggarrange(
   panel_e, panel_f, panel_g, panel_h,
   ncol = 4, nrow = 1,
   labels = c("e","f", "g", "h"),
-  font.label = list(size = 12, face = "bold"),
+  font.label = list(size = 12 * manuscript_font_scale, face = "bold"),
   align = "hv",
   widths = c(1, 1, 1, 1)
 )
@@ -619,10 +448,10 @@ example_locations_data[dataset %in% EVAP_DATASETS_HYDROL, dataset_type := "Hydr.
 example_locations_data[dataset %in% EVAP_DATASETS_ENSEMB, dataset_type := "Composite"]
 
 example_locations_data[rel_dataset_agreement == "High",
-                       rel_dataset_agreement := "High magnitude\nagreement"]
+                       rel_dataset_agreement := "High\nmagnitude\nagreement"]
 
 example_locations_data[rel_dataset_agreement == "Low",
-                       rel_dataset_agreement := "Low magnitude\nagreement"]
+                       rel_dataset_agreement := "Low\nmagnitude\nagreement"]
 
 example_locations_data[dist_dataset_agreement == "High",
                        dist_dataset_agreement := "High distribution\nagreement"]
@@ -630,16 +459,17 @@ example_locations_data[dist_dataset_agreement == "High",
 example_locations_data[dist_dataset_agreement == "Low",
                        dist_dataset_agreement := "Low distribution\nagreement"]
 
-example_locations_data[, evap_mean := mean(evap), .(lat, lon, dataset)]
-example_locations_data[, ens_mean_mean := mean(evap_mean), .(lat, lon)]
+example_locations_data[, ens_mean_mean := NULL]
+example_locations_data <- merge(example_locations_data, methods$annual_means,
+  by = c("lat", "lon", "dataset"), all.x = TRUE)
 
 # Annotation labels for the 2 x 2 joint agreement examples
 facet_labels <- data.table::data.table(
   rel_dataset_agreement = c(
-    "High magnitude\nagreement",
-    "High magnitude\nagreement",
-    "Low magnitude\nagreement",
-    "Low magnitude\nagreement"
+    "High\nmagnitude\nagreement",
+    "High\nmagnitude\nagreement",
+    "Low\nmagnitude\nagreement",
+    "Low\nmagnitude\nagreement"
   ),
   dist_dataset_agreement = c(
     "High distribution\nagreement",
@@ -687,7 +517,7 @@ fig_types <- ggplot(example_locations_data)+
     ),
     inherit.aes = FALSE,
     label.size = 0.25,
-    size = 3.5,
+    size = 3.5 * manuscript_font_scale,
     fontface = "bold",
     fill = "white"
   ) +
@@ -695,7 +525,7 @@ fig_types <- ggplot(example_locations_data)+
   labs(y = expression(paste('Product annual ET (mm yr'^-1,')')), x = 'Year')+
   theme_fig1+
   theme(strip.background = element_blank(),
-        strip.text = element_text(size = 10, face = "plain"),
+        strip.text = element_text(size = 10 * manuscript_font_scale, face = "plain"),
         panel.spacing = unit(0.6, "lines"),
         panel.background = element_rect(fill = "white", color = NA),
         panel.border = element_rect(color = "black", fill = NA, linewidth = 0.4))
@@ -703,21 +533,20 @@ fig_types <- ggplot(example_locations_data)+
 # ggarrange ----
 row1 <- annotate_figure(
   fig1_row1, top = text_grob("Magnitude agreement", face = "bold",
-                             size = 13)
+                             size = 13 * manuscript_font_scale)
 )
 
 row2 <- annotate_figure(
   fig1_row2, top = text_grob("Distribution agreement", face = "bold",
-                             size = 13)
+                             size = 13 * manuscript_font_scale)
 )
 
 agreement_pattern <- annotate_figure(fig_types,
                               top = text_grob("Joint agreement patterns",
-                              face = "bold", size = 13))
+                              face = "bold", size = 13 * manuscript_font_scale))
 
 figure_1 <- ggarrange(row1, row2, agreement_pattern,
                       labels = c("", "", "i"),
-                      nrow = 3, align = "hv")
+                      nrow = 3, align = "hv", font.label = list(size = 14 * manuscript_font_scale, face = "bold"))
 
-fig1 <- figure_1
-save_manuscript_figure(fig1, file.path(paths$main, "fig1_methods"), figure_size)
+save_manuscript_figure(figure_1, file.path(paths$main, "fig1_methods"), figure_size)

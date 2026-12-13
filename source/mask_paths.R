@@ -1,6 +1,8 @@
 # Paths of masks for spatial cropping
 
-PATH_MASK <- paste0("~/shared/data/geodata/masks/final/")
+PATH_MASK <- if (exists("RUN_LOCATION") && identical(RUN_LOCATION, "local")) {
+  "data/geodata/masks/final/"
+} else "~/shared/data/geodata/masks/final/"
 
 ## Raster data
 PATH_MASKS_LAND_OCEAN <- paste0(PATH_MASK, "land_ocean") #IMERG

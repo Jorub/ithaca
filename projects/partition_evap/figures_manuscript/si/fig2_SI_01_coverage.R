@@ -4,7 +4,7 @@ library(sf)
 library(ggplot2)
 library(ggpubr)
 
-source("source/partition_evap.R")
+source("source/partition_evap_analysis.R")
 source("source/partition_evap_graphics.R")
 source("projects/partition_evap/figures_manuscript/source/manuscript_io.R", local = TRUE)
 
@@ -60,13 +60,12 @@ map_coverage <- ggplot() +
     ylim = c(-80, 90),
     expand = FALSE
   ) +
+  # Let coord_sf draw degree symbols using plotmath, including in C locales.
   scale_x_continuous(
-    breaks = seq(-120, 120, 60),
-    labels = label_longitude
+    breaks = seq(-120, 120, 60)
   ) +
   scale_y_continuous(
-    breaks = seq(-60, 60, 30),
-    labels = label_latitude
+    breaks = seq(-60, 60, 30)
   ) +
   theme_map_SI +
   guides(fill = guide_legend(ncol = 2, byrow = TRUE))
